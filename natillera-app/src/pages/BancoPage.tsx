@@ -10,8 +10,10 @@ import {
   Trash2,
   Sparkles,
   ListChecks,
+  WandSparkles,
 } from "lucide-react";
 import { SugerenciasModal } from "@/components/dashboard/SugerenciasModal";
+import { SugerenciasIAModal } from "@/components/dashboard/SugerenciasIAModal";
 import { ReglasModal } from "@/components/dashboard/ReglasModal";
 import { ClasificarMenu } from "@/components/dashboard/ClasificarMenu";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -34,6 +36,7 @@ import {
   type EstadoExtracto,
   type Extracto,
   type SugerenciaDependencia,
+  type SugerenciaIA,
 } from "@/lib/dashboard/api";
 import { useApi } from "@/lib/dashboard/useApi";
 import {
@@ -64,6 +67,10 @@ export function BancoPage({ onVolver }: { onVolver: () => void }) {
   const [modalBorrar, setModalBorrar] = useState(false);
   const [modalSugerencias, setModalSugerencias] = useState(false);
   const [modalReglas, setModalReglas] = useState(false);
+  // Sugerencias de la IA: la ventana sigue montada (y conserva su lista)
+  // mientras se corrige una propuesta en el registro de pago.
+  const [modalIA, setModalIA] = useState(false);
+  const [resueltosIA, setResueltosIA] = useState<Set<number>>(new Set());
 
   const filtros = useMemo(
     () => ({
@@ -129,6 +136,10 @@ export function BancoPage({ onVolver }: { onVolver: () => void }) {
                     {conciliablesQ.data!.length}
                   </span>
                 )}
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => setModalIA(true)} className="gap-1">
+                <WandSparkles className="size-4" />
+                Sugerir con IA
               </Button>
               <Button variant="outline" size="sm" onClick={() => setModalReglas(true)} className="gap-1">
                 <ListChecks className="size-4" />
@@ -363,6 +374,8 @@ export function BancoPage({ onVolver }: { onVolver: () => void }) {
           onClose={() => setModalPreset(null)}
           onGuardado={() => {
             reload();
+            const id = modalPreset.extracto_id;
+            if (modalIA && id != null) setResueltosIA((prev) => new Set(prev).add(id));
             setModalPreset(null);
           }}
           preset={modalPreset}
@@ -411,6 +424,19 @@ export function BancoPage({ onVolver }: { onVolver: () => void }) {
         onAceptadas={recargarTodo}
       />
 
+      {modalIA && (
+        <SugerenciasIAModal
+          open={modalPreset === null}
+          onClose={() => {
+            setModalIA(false);
+            setResueltosIA(new Set());
+          }}
+          onGuardadas={recargarTodo}
+          onEditar={(s, periodoId) => setModalPreset(presetDesdeSugerenciaIA(s, periodoId))}
+          resueltos={resueltosIA}
+        />
+      )}
+
       <ReglasModal open={modalReglas} onClose={() => setModalReglas(false)} onCambio={recargarTodo} />
 
       <BorrarRangoModal
@@ -456,6 +482,22 @@ function presetDesdeFila(fila: Extracto, sugerencia?: SugerenciaDependencia, soc
     extracto_id: fila.id,
     notas: fila.descripcion ?? undefined,
     origen_contexto: `Extracto ${fila.banco} · ${fila.fecha ?? "sin fecha"} · ${fila.descripcion ?? ""}${sugerencia && !fila.socio_id ? ` · sugerido: ${sugerencia.socio_nombre}` : ""}`,
+  };
+}
+
+/** Registro de pago con la propuesta de la IA ya cargada, para corregirla antes de guardar. */
+function presetDesdeSugerenciaIA(s: SugerenciaIA, periodoId: number | null): PagoPreset {
+  return {
+    socio_id: s.socio_id,
+    valor: Math.abs(s.monto),
+    fecha_pago: s.fecha,
+    periodo_id: periodoId,
+    concepto: s.monto < 0 ? "PRESTAMO" : undefined,
+    direccion: s.monto < 0 ? "egreso" : "ingreso",
+    extracto_id: s.extracto_id,
+    notas: s.descripcion ?? undefined,
+    lineas: s.lineas.length > 0 ? s.lineas : undefined,
+    origen_contexto: `Extracto ${BANCO_FIJO} · ${s.fecha} · ${s.descripcion ?? ""} · propuesta de la IA: ${s.socio_nombre}`,
   };
 }
 

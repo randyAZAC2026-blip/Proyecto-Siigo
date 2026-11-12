@@ -10,6 +10,7 @@
 // Cálculos derivados (mora, matriz de préstamos, resúmenes) se hacen en
 // cliente porque no hay backend intermedio.
 
+import { FunctionsHttpError } from "@supabase/supabase-js";
 import { supabase, requireSupabaseEnv } from "@/lib/supabase/client";
 import type {
   Resumen,
@@ -38,6 +39,8 @@ import type {
   ExtractoDescarga,
   ResultadoDeshacerDesglose,
   ResultadoSugerencias,
+  ParamsSugerenciasIA,
+  RespuestaSugerenciasIA,
   ReglaBanco,
   Panel,
   FiltrosExtracto,
@@ -745,6 +748,30 @@ async function sugerenciasConciliacion(): Promise<SugerenciaConciliacion[]> {
 async function aceptarSugerencias(ids: number[]): Promise<ResultadoSugerencias> {
   requireSupabaseEnv();
   return q<ResultadoSugerencias>(supabase.rpc("natillera_aceptar_sugerencias", { p_extracto_ids: ids }));
+}
+
+/**
+ * Pide a la Edge Function sugerir-desglose una propuesta de socio y desglose
+ * para movimientos pendientes. La función solo lee: no guarda nada.
+ */
+async function sugerirDesgloseIA(p: ParamsSugerenciasIA = {}): Promise<RespuestaSugerenciasIA> {
+  requireSupabaseEnv();
+  const { data, error } = await supabase.functions.invoke<RespuestaSugerenciasIA>("sugerir-desglose", { body: p });
+  if (error) {
+    // El motivo real viene en el cuerpo de la respuesta de la función.
+    if (error instanceof FunctionsHttpError) {
+      const respuesta = error.context as Response;
+      const cuerpo: unknown = await respuesta.json().catch(() => null);
+      const detalle = (cuerpo as { error?: unknown } | null)?.error;
+      if (typeof detalle === "string" && detalle) throw new Error(detalle);
+      if (respuesta.status === 404) {
+        throw new Error("La función sugerir-desglose no está desplegada en Supabase.");
+      }
+    }
+    throw new Error("No se pudo consultar la IA. Revisa la conexión e intenta de nuevo.");
+  }
+  if (!data) throw new Error("La IA no devolvió sugerencias.");
+  return data;
 }
 
 async function categorizarExtractos(ids: number[], categoria: CategoriaBanco | null) {
@@ -1484,6 +1511,7 @@ export const apiSupabase = {
   detalladoPrestamos,
   extractosRango,
   aceptarSugerencias,
+  sugerirDesgloseIA,
   categorizarExtractos,
   aplicarReglas,
   reglasBanco,

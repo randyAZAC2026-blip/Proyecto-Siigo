@@ -523,6 +523,47 @@ export interface ResultadoSugerencias {
   omitidas: { extracto_id: number; motivo: string }[];
 }
 
+/**
+ * Propuesta de la IA para un movimiento pendiente: socio y desglose. Solo es
+ * una propuesta; se guarda cuando la tesorería la aprueba.
+ */
+export interface SugerenciaIA {
+  extracto_id: number;
+  fecha: string;
+  descripcion: string | null;
+  monto: number;
+  dependencia: string | null;
+  socio_id: number;
+  socio_nombre: string;
+  /** Vacío: la IA solo identificó al socio y el desglose se hace a mano. */
+  lineas: { concepto: string; valor: number }[];
+  confianza: "alta" | "media" | "baja";
+  razon: string;
+}
+
+export interface SinSugerenciaIA {
+  extracto_id: number;
+  fecha: string;
+  descripcion: string | null;
+  monto: number;
+  motivo: string;
+}
+
+export interface RespuestaSugerenciasIA {
+  sugerencias: SugerenciaIA[];
+  sin_sugerencia: SinSugerenciaIA[];
+  /** Pendientes que quedaron por fuera de este lote. */
+  restantes: number;
+}
+
+export interface ParamsSugerenciasIA {
+  /** Movimientos por lote (1 a 40; 20 si no se indica). */
+  limite?: number;
+  /** Movimientos ya vistos en esta sesión, para no pedirlos otra vez. */
+  excluir_ids?: number[];
+  extracto_ids?: number[];
+}
+
 export interface ReglaBanco {
   id: number;
   nombre: string;
@@ -778,6 +819,7 @@ const apiHttp = {
   extractosRango: (_desde: string, _hasta: string): Promise<ExtractoDescarga[]> => soloNube(),
   deshacerDesglose: (_id: number): Promise<ResultadoDeshacerDesglose> => soloNube(),
   aceptarSugerencias: (_ids: number[]): Promise<ResultadoSugerencias> => soloNube(),
+  sugerirDesgloseIA: (_p?: ParamsSugerenciasIA): Promise<RespuestaSugerenciasIA> => soloNube(),
   categorizarExtractos: (_ids: number[], _categoria: CategoriaBanco | null): Promise<{ actualizados: number }> =>
     soloNube(),
   aplicarReglas: (): Promise<number> => soloNube(),

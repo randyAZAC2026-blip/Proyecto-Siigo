@@ -37,6 +37,8 @@ export interface PagoPreset {
   /** Sentido del movimiento del banco: entra (ingreso) o sale (egreso). */
   direccion?: "ingreso" | "egreso";
   origen_contexto?: string;
+  /** Desglose propuesto (p. ej. por la IA): llega ya armado, listo para corregir. */
+  lineas?: { concepto: string; valor: number }[];
 }
 
 /** Préstamo entregado sale de la natillera; todo lo demás entra. */
@@ -96,6 +98,10 @@ export function RegistrarPagoModal({ open, onClose, onGuardado, preset, titulo }
     setError(null);
     setOk(null);
     setPeriodoId(preset.periodo_id ? String(preset.periodo_id) : "");
+    if (preset.lineas && preset.lineas.length > 0) {
+      setLineas(preset.lineas.map((l) => ({ id: idSeq++, concepto: l.concepto, valor: String(l.valor) })));
+      return;
+    }
     const armada = !desdeExtracto || esEgreso;
     setLineas([
       {
