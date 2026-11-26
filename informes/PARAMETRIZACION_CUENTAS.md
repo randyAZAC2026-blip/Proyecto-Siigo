@@ -173,6 +173,23 @@ Controles:
 
 **Qué no cambia con el área:** deducciones, neto y pasivos de provisiones (`nomina.cuentas`).
 
+### Provisiones (Parametrización → 3. Cuentas por módulo → Provisiones)
+
+Pestaña propia, con dos listas: **Provisiones laborales** (cesantías, intereses, prima, vacaciones) y **Seguridad social
+y parafiscales** (salud, pensión, ARL, caja, ICBF, SENA). Por cada concepto:
+
+| Columna | Dónde se guarda | Regla |
+|---|---|---|
+| Gasto Administración (51) | `nomina.cuentas.prov_<concepto>_gasto` | Debe empezar por 51 y estar en el plan |
+| Gasto Ventas (52) · Producción (72) · Indirectos (73) | `nomina.cuentasGrupo[prefijo].prov_<concepto>_gasto` | Debe empezar por el prefijo del área; sin cuenta, la provisión de ese empleado queda sin cuenta |
+| Pasivo | `nomina.cuentas.prov_<concepto>_pasivo` | Igual para todas las áreas |
+
+- «Llenar 52 / 72 / 73 desde Administración» llena las vacías de esa área (solo al hacer clic).
+- Debajo, el **régimen** para calcularlas: exoneración (Art. 114-1), ARL por defecto y SMMLV.
+- Los comprobantes de provisiones siguen en 1. Empresa; la clase de riesgo de cada empleado, en 4. Excepciones.
+- Revisión lista los gastos que faltan por área con empleados y los pasivos que faltan.
+- La pestaña Nómina ya no repite las provisiones: solo conceptos y la lista de devengados por área.
+
 ---
 
 ## 7. Plantilla para formular la regla
