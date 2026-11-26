@@ -136,55 +136,42 @@ Hay cuatro áreas, cada una con el grupo del PUC al que va su gasto (`AREAS`, `u
 | Producción (mano de obra directa) | `produccion` | 72 |
 | Costos indirectos | `indirectos` | 73 |
 
-El XML de la nómina electrónica **no trae el cargo ni el área**. El sistema decide así (`fichaEmpleado`):
+El XML de la nómina electrónica **no trae el cargo ni el área**. El área sale **solo de la ficha del empleado**
+(`fichaEmpleado`; Parametrización → 4. Excepciones → Empleados; `nomina.empleados[cédula].area`):
 
 ```
-¿La ficha del empleado tiene área? (Parametrización → Nómina → Empleados; nomina.empleados[cédula].area)
- ├─ Sí → esa área                                    (fuente: «ficha»)
- └─ No → ¿Tiene cargo y alguna regla por cargo coincide con sus palabras?
-          (Parametrización → Nómina → Reglas por cargo; p. ej. «vendedor» → Ventas)
-          ├─ Sí → el área de la regla                (fuente: «cargo»)
-          └─ No → Administración, por defecto        (fuente: ninguna)
+¿La ficha del empleado tiene área?
+ ├─ Sí → esa área                                         (fuente: «ficha»)
+ └─ No → Administración (51), con aviso en la ficha y en Revisión
 ```
 
-- La regla por cargo compara palabras (sin tildes, en singular). Si varias coinciden, gana la de más palabras.
-- El cargo también se escribe a mano en la ficha del empleado.
+- La regla por cargo ya **no define el área**: solo la clase de riesgo de la ARL. Si el cargo coincide con una regla
+  que tenía área, la ficha muestra «Sin área (el cargo dice Ventas)» y el botón **«Pasar a la ficha el área que da el
+  cargo (N)»** la copia a la ficha de esos empleados, solo al hacer clic.
 - El centro de costo sale del área (`nomina.centros[área]`) o, sin uno propio, del centro general de nómina.
 
-## 6. Cómo resuelve hoy la cuenta según el área
+## 6. Cómo resuelve la cuenta según el área
 
-Para **cada devengado** y para el **gasto de cada provisión** (`cuentaDeGrupo`):
+Cada área tiene su **lista de cuentas** (Parametrización → 3. Cuentas por módulo → Nómina → pestaña del área;
+`nomina.cuentasGrupo[prefijo][concepto]`) para **cada devengado** y para el **gasto de cada provisión**
+(`cuentaDeGrupo`):
 
-1. Si el contador escribió la **subcuenta propia del grupo** en «Cuentas por grupo (51, 52, 72, 73)», usa esa
-   (`nomina.cuentasGrupo["52"]["sueldo"]`, por ejemplo).
-2. Si no, toma la **cuenta del concepto** y, **solo si empieza por 51**, le cambia el prefijo por el del área
-   (`cuentaPorArea`).
+1. **Administración (51):** la de su lista; sin una propia, la **cuenta del concepto**.
+2. **Ventas (52), Producción (72), Indirectos (73):** solo la de su lista. Si falta, la línea queda **sin cuenta**
+   («Sin cuenta para sueldo en Ventas (52)»), la nómina queda en «revisar» y no sale en el plano. Ya no se cambia el
+   prefijo en silencio.
 
-Ejemplos con cuentas del concepto en 51:
+Controles:
 
-| Concepto | Cuenta del concepto | Administración (51) | Ventas (52) |
-|---|---|---|---|
-| Sueldo | 51050601 | 51050601 | 52050601 |
-| Auxilio de transporte | 51052701 | 51052701 | 52052701 |
-| Comisiones | 51051801 | 51051801 | 52051801 |
-| Gasto cesantías | 51053001 | 51053001 | 52053001 |
-| Gasto salud empleador | 51056901 | 51056901 | 52056901 |
-| Salud del empleado (deducción) | 23700501 | 23700501 | 23700501 |
-| Pasivo cesantías | 26100501 | 26100501 | 26100501 |
-| Neto | 25050501 | 25050501 | 25050501 |
+- Toda cuenta de la lista de un área debe empezar por su prefijo y estar en el plan; si no, no se guarda.
+- En el visor de la nómina, la cuenta de un devengado debe empezar por el prefijo del área del empleado.
+- Un devengado o un gasto de provisión con una cuenta de otro grupo queda en «revisar» («Cuenta 51050601 de sueldo no
+  es de Ventas (52)»).
+- Revisión lista «Faltan N cuentas de Ventas (52)» para cada área que tiene empleados.
+- **«Llenar desde Administración con el prefijo 52»** pone en las celdas vacías la de administración con el prefijo
+  del área (si existe en el plan). Solo al hacer clic.
 
-**Qué no cambia con el área:** deducciones, neto, pasivos de provisiones y cualquier cuenta de gasto que no empiece
-por 51.
-
-### Brecha actual (lo que se quiere cerrar)
-
-- **No hay ninguna validación** de que un empleado de ventas use solo cuentas 52, ni uno de administración solo 51.
-- Un empleado de ventas puede terminar en una cuenta 51 en dos casos:
-  - si en «Cuentas por grupo → 52» se escribió una 51;
-  - si la cuenta del concepto no empieza por 51: no se transforma.
-- Un empleado **sin área ni cargo** queda en **Administración** sin aviso. Si en realidad es vendedor, su gasto va
-  a 51.
-- La subcuenta por grupo vale para toda el área. No hay listas de cuentas permitidas por área.
+**Qué no cambia con el área:** deducciones, neto y pasivos de provisiones (`nomina.cuentas`).
 
 ---
 
