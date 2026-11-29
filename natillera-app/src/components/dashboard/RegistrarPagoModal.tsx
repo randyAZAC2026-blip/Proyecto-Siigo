@@ -148,13 +148,21 @@ export function RegistrarPagoModal({ open, onClose, onGuardado, preset, titulo }
     });
   }, [open, periodos.data, preset.periodo_id, preset.fecha_pago]);
 
+  const sugeridoId = preset.socio_id ? String(preset.socio_id) : "";
   const sociosFiltrados = useMemo(() => {
     // Socios y referidos (estos últimos pagan intereses y abonos de sus préstamos).
     const lista = (socios.data ?? []).filter((s) => s.tipo === "persona" || s.tipo === "referido");
-    if (!busqueda.trim()) return lista;
-    const q = busqueda.toLowerCase();
-    return lista.filter((s) => s.nombre.toLowerCase().includes(q));
-  }, [socios.data, busqueda]);
+    // El sugerido y el ya elegido van siempre arriba, aunque no coincidan con la búsqueda.
+    const fijos = [sugeridoId, socioId]
+      .filter((id, i, arr) => id && arr.indexOf(id) === i)
+      .map((id) => lista.find((s) => String(s.id) === id))
+      .filter((s): s is Socio => !!s);
+    const q = busqueda.trim().toLowerCase().replace(/^#/, "");
+    const coinciden = lista.filter(
+      (s) => !fijos.includes(s) && (!q || s.nombre.toLowerCase().includes(q) || String(s.id) === q),
+    );
+    return [...fijos, ...coinciden];
+  }, [socios.data, busqueda, sugeridoId, socioId]);
 
   const socioSel = (socios.data ?? []).find((s) => String(s.id) === socioId);
   const totalObjetivo = preset.valor ?? 0;
@@ -311,7 +319,7 @@ export function RegistrarPagoModal({ open, onClose, onGuardado, preset, titulo }
                   className="pl-7"
                   value={busqueda}
                   onChange={(e) => setBusqueda(e.target.value)}
-                  placeholder="Empieza a escribir…"
+                  placeholder="Nombre o número del socio…"
                 />
               </div>
             </div>
@@ -327,6 +335,7 @@ export function RegistrarPagoModal({ open, onClose, onGuardado, preset, titulo }
                 {sociosFiltrados.map((s: Socio) => (
                   <option key={s.id} value={s.id}>
                     #{s.id} · {s.nombre}{s.tipo === "referido" ? " (referido)" : ""}
+                    {String(s.id) === sugeridoId ? " (sugerido)" : String(s.id) === socioId ? " (elegido)" : ""}
                   </option>
                 ))}
               </select>
