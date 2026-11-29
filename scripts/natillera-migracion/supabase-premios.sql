@@ -1,0 +1,404 @@
+-- ============================================================
+-- Natillera — Pago de premios de las actividades
+--
+-- Ejecutar en Supabase → SQL Editor → New query (todo el archivo).
+-- Se puede correr más de una vez. No borra datos.
+--
+-- 1. Concepto PREMIO (salida de dinero, como PRESTAMO).
+-- 2. La boleta ganadora guarda el pago de su premio.
+-- 3. natillera_conciliar_extracto: PREMIO cuenta como salida.
+-- 4. natillera_pagar_premio / natillera_anular_premio.
+-- 5. Vistas: premios pagados por actividad y en el panel.
+-- ============================================================
+
+BEGIN;
+
+-- 1. Concepto PREMIO -----------------------------------------------------
+ALTER TABLE public.transacciones DROP CONSTRAINT IF EXISTS transacciones_concepto_check;
+ALTER TABLE public.transacciones ADD CONSTRAINT transacciones_concepto_check
+  CHECK (concepto = ANY (ARRAY['AHORRO','ACTIVIDADES','RIFA_CHANCE','PRESTAMO','ABONO_PRESTAMO',
+                               'INTERESES_PRESTAMO','MULTA','PREMIO']));
+
+-- 2. Boleta → pago del premio ---------------------------------------------
+-- "Pagado" = tiene premio_transaccion_id. Si el pago se borra (deshacer el
+-- desglose en Banco o anular), la boleta vuelve sola a "por pagar".
+ALTER TABLE public.actividad_boletas ADD COLUMN IF NOT EXISTS premio_valor bigint;
+ALTER TABLE public.actividad_boletas ADD COLUMN IF NOT EXISTS premio_transaccion_id bigint;
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'actividad_boletas_premio_transaccion_id_fkey') THEN
+    ALTER TABLE public.actividad_boletas
+      ADD CONSTRAINT actividad_boletas_premio_transaccion_id_fkey
+      FOREIGN KEY (premio_transaccion_id) REFERENCES public.transacciones(id) ON DELETE SET NULL;
+  END IF;
+END $$;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_act_bol_premio_tx
+  ON public.actividad_boletas(premio_transaccion_id) WHERE premio_transaccion_id IS NOT NULL;
+
+-- 3. Conciliar: PREMIO es salida -------------------------------------------
+-- Copia de la función vigente; único cambio: el sentido de PREMIO.
+CREATE OR REPLACE FUNCTION public.natillera_conciliar_extracto(p_extracto_id bigint, p_lineas jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SET search_path TO 'public'
+AS $function$
+DECLARE
+  v_b          public.movimientos_banco%ROWTYPE;
+  v_l          jsonb;
+  v_i          int := 0;
+  v_tipo       text;
+  v_tipo_l     text;
+  v_valor      bigint;
+  v_ya         bigint;
+  v_neto       bigint := 0;
+  v_mismo      int := 0;
+  v_usado      bigint;
+  v_t          record;
+  v_tx_id      bigint;
+  v_socio      bigint;
+  v_concepto   text;
+  v_fecha      date;
+  v_base       bigint;
+  v_creadas    jsonb := '[]'::jsonb;
+  v_vinc       int := 0;
+  v_socios     bigint[];
+  v_estado     text;
+  v_prest_nuevo bigint;
+  v_prest_socio bigint;
+  v_prest      record;
+BEGIN
+  IF NOT public.natillera_puede_escribir() THEN
+    RAISE EXCEPTION 'Sin permiso para conciliar' USING ERRCODE = '42501';
+  END IF;
+  IF jsonb_typeof(p_lineas) IS DISTINCT FROM 'array' OR jsonb_array_length(p_lineas) = 0 THEN
+    RAISE EXCEPTION 'Debe haber al menos una línea';
+  END IF;
+
+  SELECT * INTO v_b FROM public.movimientos_banco WHERE id = p_extracto_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Movimiento bancario % no encontrado', p_extracto_id;
+  END IF;
+  IF v_b.monto = 0 THEN
+    RAISE EXCEPTION 'El movimiento tiene monto cero';
+  END IF;
+  v_tipo := CASE WHEN v_b.monto > 0 THEN 'ingreso' ELSE 'egreso' END;
+
+  SELECT COALESCE(valor_conciliado, 0) INTO v_ya FROM public.vw_extracto_estado WHERE id = p_extracto_id;
+  v_base := -(floor(extract(epoch FROM clock_timestamp()) * 1000000))::bigint;
+
+  FOR v_l IN
+    SELECT e FROM jsonb_array_elements(p_lineas) WITH ORDINALITY AS x(e, ord)
+     ORDER BY (upper(COALESCE(e->>'concepto', '')) = 'PRESTAMO') DESC, ord
+  LOOP
+    v_i := v_i + 1;
+    IF NOT pg_input_is_valid(COALESCE(v_l->>'valor', ''), 'bigint') OR (v_l->>'valor')::bigint <= 0 THEN
+      RAISE EXCEPTION 'Línea %: el valor debe ser un entero mayor a cero', v_i;
+    END IF;
+    v_valor := (v_l->>'valor')::bigint;
+
+    IF v_l ? 'transaccion_id' THEN
+      SELECT id, tipo, valor INTO v_t FROM public.transacciones
+       WHERE id = (v_l->>'transaccion_id')::bigint FOR UPDATE;
+      IF NOT FOUND THEN
+        RAISE EXCEPTION 'Línea %: la transacción % no existe', v_i, v_l->>'transaccion_id';
+      END IF;
+      IF EXISTS (SELECT 1 FROM public.conciliaciones WHERE extracto_id = p_extracto_id AND transaccion_id = v_t.id) THEN
+        RAISE EXCEPTION 'Línea %: la transacción % ya está unida a este movimiento', v_i, v_t.id;
+      END IF;
+      SELECT COALESCE(sum(valor), 0) INTO v_usado FROM public.conciliaciones WHERE transaccion_id = v_t.id;
+      IF v_usado + v_valor > v_t.valor THEN
+        RAISE EXCEPTION 'Línea %: la transacción % vale % y ya tiene % conciliado', v_i, v_t.id, v_t.valor, v_usado;
+      END IF;
+      v_tipo_l := v_t.tipo;
+      INSERT INTO public.conciliaciones (extracto_id, transaccion_id, valor) VALUES (p_extracto_id, v_t.id, v_valor);
+      v_vinc := v_vinc + 1;
+    ELSE
+      v_concepto := upper(NULLIF(btrim(v_l->>'concepto'), ''));
+      IF v_concepto IS NULL THEN
+        RAISE EXCEPTION 'Línea %: falta el concepto', v_i;
+      END IF;
+      -- Préstamos entregados y premios pagados salen de la natillera.
+      v_tipo_l := CASE WHEN v_concepto IN ('PRESTAMO', 'PREMIO') THEN 'egreso' ELSE 'ingreso' END;
+      v_socio := COALESCE(NULLIF(v_l->>'socio_id', '')::bigint, v_b.socio_id);
+      IF v_socio IS NULL THEN
+        RAISE EXCEPTION 'Línea %: falta el socio', v_i;
+      END IF;
+      v_fecha := COALESCE(NULLIF(v_l->>'fecha_pago', '')::date, v_b.fecha);
+
+      INSERT INTO public.transacciones (socio_id, periodo_id, concepto, tipo, valor, fecha_pago, notas, fila_origen)
+      VALUES (v_socio, NULLIF(v_l->>'periodo_id', '')::bigint, v_concepto, v_tipo_l, v_valor, v_fecha,
+              NULLIF(btrim(v_l->>'notas'), ''), v_base - v_i)
+      RETURNING id INTO v_tx_id;
+
+      IF v_concepto = 'PRESTAMO' THEN
+        INSERT INTO public.prestamos (socio_id, transaccion_id, monto_prestado, saldo_pendiente, fecha_desembolso, estado)
+        VALUES (v_socio, v_tx_id, v_valor, v_valor, v_fecha, 'activo')
+        RETURNING id INTO v_prest_nuevo;
+        v_prest_socio := v_socio;
+      ELSIF v_concepto IN ('INTERESES_PRESTAMO', 'ABONO_PRESTAMO') THEN
+        IF v_prest_nuevo IS NOT NULL AND v_prest_socio = v_socio THEN
+          SELECT * INTO v_prest FROM public.prestamos WHERE id = v_prest_nuevo FOR UPDATE;
+        ELSE
+          SELECT * INTO v_prest FROM public.prestamos
+           WHERE socio_id = v_socio AND estado = 'activo'
+           ORDER BY fecha_desembolso DESC NULLS LAST, id DESC LIMIT 1 FOR UPDATE;
+        END IF;
+        IF v_prest.id IS NULL THEN
+          RAISE EXCEPTION 'Línea %: el socio no tiene un préstamo activo al cual aplicar %', v_i,
+            CASE WHEN v_concepto = 'ABONO_PRESTAMO' THEN 'el abono' ELSE 'los intereses' END;
+        END IF;
+        IF v_concepto = 'ABONO_PRESTAMO' AND v_valor > v_prest.saldo_pendiente THEN
+          RAISE EXCEPTION 'Línea %: el abono (%) es mayor que el saldo del préstamo (%)', v_i, v_valor, v_prest.saldo_pendiente;
+        END IF;
+        INSERT INTO public.abonos_prestamos (prestamo_id, transaccion_id, socio_id, monto_abono,
+                                             intereses_pagados, capital_pagado, fecha_abono)
+        VALUES (v_prest.id, v_tx_id, v_socio, v_valor,
+                CASE WHEN v_concepto = 'INTERESES_PRESTAMO' THEN v_valor ELSE 0 END,
+                CASE WHEN v_concepto = 'ABONO_PRESTAMO' THEN v_valor ELSE 0 END,
+                v_fecha);
+        IF v_concepto = 'ABONO_PRESTAMO' THEN
+          UPDATE public.prestamos
+             SET saldo_pendiente = saldo_pendiente - v_valor,
+                 estado = CASE WHEN saldo_pendiente - v_valor <= 0 THEN 'pagado' ELSE estado END
+           WHERE id = v_prest.id;
+        END IF;
+        v_prest := NULL;
+      END IF;
+
+      INSERT INTO public.conciliaciones (extracto_id, transaccion_id, valor) VALUES (p_extracto_id, v_tx_id, v_valor);
+      v_creadas := v_creadas || jsonb_build_object(
+        'id', v_tx_id, 'socio_id', v_socio, 'concepto', v_concepto, 'tipo', v_tipo_l, 'valor', v_valor);
+    END IF;
+
+    IF v_tipo_l = v_tipo THEN
+      v_neto := v_neto + v_valor;
+      v_mismo := v_mismo + 1;
+    ELSE
+      v_neto := v_neto - v_valor;
+    END IF;
+  END LOOP;
+
+  IF v_mismo = 0 THEN
+    RAISE EXCEPTION 'Debe haber al menos un concepto que % (el movimiento es un %)',
+      CASE WHEN v_tipo = 'ingreso' THEN 'entre' ELSE 'salga' END, v_tipo;
+  END IF;
+  IF v_neto <= 0 THEN
+    RAISE EXCEPTION 'El neto del desglose (%) debe ser mayor a cero', v_neto;
+  END IF;
+  IF v_ya + v_neto > abs(v_b.monto) THEN
+    RAISE EXCEPTION 'El neto conciliado (%) supera el valor del movimiento (%)', v_ya + v_neto, abs(v_b.monto);
+  END IF;
+
+  IF v_b.socio_id IS NULL THEN
+    SELECT array_agg(DISTINCT t.socio_id) INTO v_socios
+      FROM public.conciliaciones c JOIN public.transacciones t ON t.id = c.transaccion_id
+     WHERE c.extracto_id = p_extracto_id;
+    IF cardinality(v_socios) = 1 THEN
+      UPDATE public.movimientos_banco
+         SET socio_id = v_socios[1], asociado_manual = true, asociado_manual_fecha = now()
+       WHERE id = p_extracto_id;
+    END IF;
+  END IF;
+
+  SELECT estado INTO v_estado FROM public.vw_extracto_estado WHERE id = p_extracto_id;
+
+  RETURN jsonb_build_object(
+    'ok', true,
+    'extracto_id', p_extracto_id,
+    'creadas', v_creadas,
+    'vinculadas', v_vinc,
+    'valor_conciliado', v_ya + v_neto,
+    'valor_pendiente', abs(v_b.monto) - (v_ya + v_neto),
+    'estado', v_estado
+  );
+END;
+$function$;
+
+-- 4a. Pagar el premio de una boleta ganadora --------------------------------
+-- Con p_extracto_id: el premio queda unido a esa salida del banco (verde).
+-- Sin él: se registra como pago en efectivo.
+CREATE OR REPLACE FUNCTION public.natillera_pagar_premio(
+  p_boleta_id bigint, p_valor bigint, p_fecha date, p_extracto_id bigint DEFAULT NULL)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SET search_path TO 'public'
+AS $function$
+DECLARE
+  v_b      record;
+  v_notas  text;
+  v_r      jsonb;
+  v_tx_id  bigint;
+BEGIN
+  IF NOT public.natillera_puede_escribir() THEN
+    RAISE EXCEPTION 'Sin permiso para pagar premios' USING ERRCODE = '42501';
+  END IF;
+  IF p_valor IS NULL OR p_valor <= 0 THEN
+    RAISE EXCEPTION 'El valor del premio debe ser mayor a cero';
+  END IF;
+
+  SELECT b.*, a.nombre AS actividad INTO v_b
+    FROM public.actividad_boletas b JOIN public.actividades a ON a.id = b.actividad_id
+   WHERE b.id = p_boleta_id FOR UPDATE OF b;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'La boleta % no existe', p_boleta_id;
+  END IF;
+  IF NOT v_b.es_ganadora THEN
+    RAISE EXCEPTION 'La boleta % no está marcada como ganadora', v_b.numero;
+  END IF;
+  IF v_b.socio_id IS NULL THEN
+    RAISE EXCEPTION 'El ganador (%) no es socio: el premio no se puede registrar a su nombre', v_b.nombre_externo;
+  END IF;
+  IF v_b.premio_transaccion_id IS NOT NULL THEN
+    RAISE EXCEPTION 'El premio de la boleta % ya está pagado', v_b.numero;
+  END IF;
+
+  v_notas := format('Premio %s · %s · boleta %s', COALESCE(v_b.premio_tipo, 'mayor'), v_b.actividad, v_b.numero);
+
+  IF p_extracto_id IS NOT NULL THEN
+    v_r := public.natillera_conciliar_extracto(p_extracto_id, jsonb_build_array(jsonb_build_object(
+      'socio_id', v_b.socio_id, 'concepto', 'PREMIO', 'valor', p_valor,
+      'fecha_pago', p_fecha, 'notas', v_notas)));
+    v_tx_id := (v_r->'creadas'->0->>'id')::bigint;
+  ELSE
+    INSERT INTO public.transacciones (socio_id, periodo_id, concepto, tipo, valor, fecha_pago, notas, fila_origen)
+    VALUES (v_b.socio_id, NULL, 'PREMIO', 'egreso', p_valor, COALESCE(p_fecha, current_date), v_notas,
+            -(floor(extract(epoch FROM clock_timestamp()) * 1000000))::bigint)
+    RETURNING id INTO v_tx_id;
+  END IF;
+
+  UPDATE public.actividad_boletas
+     SET premio_transaccion_id = v_tx_id, premio_valor = p_valor
+   WHERE id = p_boleta_id;
+
+  RETURN jsonb_build_object('ok', true, 'boleta_id', p_boleta_id, 'transaccion_id', v_tx_id,
+                            'extracto_id', p_extracto_id);
+END;
+$function$;
+
+-- 4b. Anular un premio pagado en efectivo ----------------------------------
+-- Si está unido a un movimiento del banco, se deshace desde Banco.
+CREATE OR REPLACE FUNCTION public.natillera_anular_premio(p_boleta_id bigint)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SET search_path TO 'public'
+AS $function$
+DECLARE
+  v_b record;
+BEGIN
+  IF NOT public.natillera_puede_escribir() THEN
+    RAISE EXCEPTION 'Sin permiso para anular premios' USING ERRCODE = '42501';
+  END IF;
+
+  SELECT * INTO v_b FROM public.actividad_boletas WHERE id = p_boleta_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'La boleta % no existe', p_boleta_id;
+  END IF;
+  IF v_b.premio_transaccion_id IS NULL THEN
+    RAISE EXCEPTION 'El premio de la boleta % no está pagado', v_b.numero;
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.conciliaciones WHERE transaccion_id = v_b.premio_transaccion_id) THEN
+    RAISE EXCEPTION 'Este premio está unido a un movimiento del banco: deshazlo desde Banco (ver desglose)';
+  END IF;
+
+  -- movimientos es un historial inmutable: se deja constancia de la anulación.
+  INSERT INTO public.movimientos (socio_id, transaccion_id, tipo, concepto, valor, fecha, metadata)
+  SELECT t.socio_id, t.id, 'ingreso', 'ANULACION', t.valor, current_date,
+         jsonb_build_object('motivo', 'anular_premio', 'boleta_id', p_boleta_id,
+                            'anula_concepto', t.concepto, 'anula_tipo', t.tipo,
+                            'fecha_pago', t.fecha_pago, 'usuario', auth.uid(), 'fecha_anulacion', now())
+    FROM public.transacciones t WHERE t.id = v_b.premio_transaccion_id;
+
+  UPDATE public.actividad_boletas SET premio_transaccion_id = NULL, premio_valor = NULL WHERE id = p_boleta_id;
+  DELETE FROM public.transacciones WHERE id = v_b.premio_transaccion_id;
+
+  RETURN jsonb_build_object('ok', true, 'boleta_id', p_boleta_id);
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.natillera_pagar_premio(bigint, bigint, date, bigint) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.natillera_anular_premio(bigint) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.natillera_pagar_premio(bigint, bigint, date, bigint) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.natillera_anular_premio(bigint) TO authenticated;
+
+-- 5a. Resumen por actividad ------------------------------------------------
+-- Recaudado: valor real del pago cuando la boleta viene de una transacción
+-- (actividades mensuales y rifa polla); si no, el valor de la boleta.
+DROP VIEW IF EXISTS public.vw_actividades_resumen;
+CREATE VIEW public.vw_actividades_resumen WITH (security_invoker = true) AS
+SELECT
+  a.id, a.nombre, a.tipo, a.fecha_evento, a.valor_boleta, a.premios,
+  a.estado, a.total_boletas, a.descripcion, a.notas, a.creado_en,
+  count(b.id)                                                         AS boletas_asignadas,
+  count(b.id) FILTER (WHERE b.pagada)                                 AS boletas_pagadas,
+  count(b.id) FILTER (WHERE NOT b.pagada)                             AS boletas_pendientes,
+  count(DISTINCT COALESCE(b.socio_id::text, b.nombre_externo))        AS participantes,
+  COALESCE(sum(COALESCE(t.valor, a.valor_boleta)) FILTER (WHERE b.pagada), 0)::bigint     AS recaudado,
+  COALESCE(sum(a.valor_boleta) FILTER (WHERE NOT b.pagada), 0)::bigint                    AS por_cobrar,
+  COALESCE(sum(b.premio_valor) FILTER (WHERE b.premio_transaccion_id IS NOT NULL), 0)::bigint AS premios_pagados,
+  count(b.id) FILTER (WHERE b.es_ganadora)                            AS ganadoras,
+  count(b.id) FILTER (WHERE b.es_ganadora AND b.premio_transaccion_id IS NULL) AS premios_por_pagar
+FROM public.actividades a
+LEFT JOIN public.actividad_boletas b ON b.actividad_id = a.id
+LEFT JOIN public.transacciones t ON t.id = b.transaccion_id
+GROUP BY a.id;
+GRANT SELECT ON public.vw_actividades_resumen TO authenticated;
+REVOKE ALL ON public.vw_actividades_resumen FROM anon;
+
+-- 5b. Panel: los premios pagados se descuentan de los rendimientos ---------
+CREATE OR REPLACE VIEW public.vw_panel_financiero WITH (security_invoker = true) AS
+ WITH t AS (
+         SELECT (COALESCE(sum(transacciones.valor) FILTER (WHERE (transacciones.concepto = 'AHORRO'::text)), (0)::numeric))::bigint AS ahorro,
+            (COALESCE(sum(transacciones.valor) FILTER (WHERE (transacciones.concepto = 'ACTIVIDADES'::text)), (0)::numeric))::bigint AS actividades,
+            (COALESCE(sum(transacciones.valor) FILTER (WHERE (transacciones.concepto = 'RIFA_CHANCE'::text)), (0)::numeric))::bigint AS rifa,
+            (COALESCE(sum(transacciones.valor) FILTER (WHERE (transacciones.concepto = 'INTERESES_PRESTAMO'::text)), (0)::numeric))::bigint AS intereses,
+            (COALESCE(sum(transacciones.valor) FILTER (WHERE (transacciones.concepto = 'MULTA'::text)), (0)::numeric))::bigint AS multas,
+            (COALESCE(sum(transacciones.valor) FILTER (WHERE (transacciones.concepto = 'PRESTAMO'::text)), (0)::numeric))::bigint AS prestamos_desembolsados,
+            (COALESCE(sum(transacciones.valor) FILTER (WHERE (transacciones.concepto = 'ABONO_PRESTAMO'::text)), (0)::numeric))::bigint AS abonos_prestamos,
+            (COALESCE(sum(transacciones.valor) FILTER (WHERE (transacciones.tipo = 'ingreso'::text)), (0)::numeric))::bigint AS ingresos,
+            (COALESCE(sum(transacciones.valor) FILTER (WHERE (transacciones.tipo = 'egreso'::text)), (0)::numeric))::bigint AS egresos,
+            (count(*))::integer AS n_transacciones,
+            max(transacciones.fecha_pago) AS ultimo_pago,
+            (COALESCE(sum(transacciones.valor) FILTER (WHERE (transacciones.concepto = 'PREMIO'::text)), (0)::numeric))::bigint AS premios
+           FROM transacciones
+        ), s AS (
+         SELECT (count(*) FILTER (WHERE ((socios.tipo = 'persona'::text) AND (socios.estado = 'activo'::text))))::integer AS socios_activos,
+            (count(*) FILTER (WHERE (socios.tipo = 'cuenta_admin'::text)))::integer AS cuentas_admin
+           FROM socios
+        ), b AS (
+         SELECT movimientos_banco.saldo_cuenta AS saldo_banco,
+            movimientos_banco.fecha AS fecha_saldo_banco
+           FROM movimientos_banco
+          WHERE ((movimientos_banco.banco = 'Bancolombia'::text) AND (movimientos_banco.saldo_cuenta IS NOT NULL) AND (movimientos_banco.fecha IS NOT NULL))
+          ORDER BY movimientos_banco.fecha DESC, movimientos_banco.id DESC
+         LIMIT 1
+        )
+ SELECT s.socios_activos,
+    s.cuentas_admin,
+    t.ahorro,
+    t.actividades,
+    t.rifa,
+    t.intereses,
+    t.multas,
+    t.prestamos_desembolsados,
+    t.abonos_prestamos,
+    t.ingresos,
+    t.egresos,
+    t.n_transacciones,
+    t.ultimo_pago,
+    (t.prestamos_desembolsados - t.abonos_prestamos) AS cartera,
+    (t.ingresos - t.egresos) AS caja_libros,
+    (((t.intereses + t.multas) + t.rifa) - t.premios) AS rendimientos,
+    b.saldo_banco,
+    b.fecha_saldo_banco,
+    t.premios
+   FROM ((t
+     CROSS JOIN s)
+     LEFT JOIN b ON (true));
+
+COMMIT;
+
+-- Verificación: debe mostrar PREMIO en el check, las 2 columnas y las 2 funciones.
+SELECT 'concepto' AS que, pg_get_constraintdef(oid) AS detalle FROM pg_constraint WHERE conname = 'transacciones_concepto_check'
+UNION ALL SELECT 'columna', column_name FROM information_schema.columns
+ WHERE table_schema = 'public' AND table_name = 'actividad_boletas' AND column_name LIKE 'premio_%'
+UNION ALL SELECT 'funcion', proname FROM pg_proc WHERE proname IN ('natillera_pagar_premio', 'natillera_anular_premio');

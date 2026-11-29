@@ -54,6 +54,7 @@ import type {
   ActividadPatch,
   ActividadBoleta,
   ActividadDetalle,
+  PagoPremio,
 } from "./api";
 
 async function q<T>(builder: PromiseLike<{ data: T | null; error: { message: string } | null }>): Promise<T> {
@@ -1404,6 +1405,9 @@ async function listarActividades(): Promise<ActividadResumen[]> {
     participantes: Number(r.participantes ?? 0),
     recaudado: Number(r.recaudado ?? 0),
     por_cobrar: Number(r.por_cobrar ?? 0),
+    premios_pagados: Number(r.premios_pagados ?? 0),
+    ganadoras: Number(r.ganadoras ?? 0),
+    premios_por_pagar: Number(r.premios_por_pagar ?? 0),
   }));
 }
 
@@ -1418,6 +1422,13 @@ async function actividadDetalle(id: number): Promise<ActividadDetalle> {
       .eq("actividad_id", id)
       .order("numero", { ascending: true }),
   );
+  // Fecha en que se pagó cada premio (transacción PREMIO de la boleta).
+  const idsPremio = boletas.map((b: any) => b.premio_transaccion_id).filter((x: unknown) => x != null);
+  const fechaPremio = new Map<number, string | null>();
+  if (idsPremio.length > 0) {
+    const pagos = await q<any[]>(supabase.from("transacciones").select("id, fecha_pago").in("id", idsPremio));
+    for (const t of pagos) fechaPremio.set(Number(t.id), t.fecha_pago ?? null);
+  }
   return {
     actividad: {
       id: resumen.id,
@@ -1436,6 +1447,9 @@ async function actividadDetalle(id: number): Promise<ActividadDetalle> {
       participantes: Number(resumen.participantes ?? 0),
       recaudado: Number(resumen.recaudado ?? 0),
       por_cobrar: Number(resumen.por_cobrar ?? 0),
+      premios_pagados: Number(resumen.premios_pagados ?? 0),
+      ganadoras: Number(resumen.ganadoras ?? 0),
+      premios_por_pagar: Number(resumen.premios_por_pagar ?? 0),
     },
     boletas: boletas.map((b: any) => ({
       id: b.id,
@@ -1450,6 +1464,9 @@ async function actividadDetalle(id: number): Promise<ActividadDetalle> {
       es_ganadora: !!b.es_ganadora,
       premio_tipo: b.premio_tipo ?? null,
       notas: b.notas ?? null,
+      premio_transaccion_id: b.premio_transaccion_id ?? null,
+      premio_valor: b.premio_transaccion_id != null && b.premio_valor != null ? Number(b.premio_valor) : null,
+      premio_fecha: b.premio_transaccion_id != null ? (fechaPremio.get(Number(b.premio_transaccion_id)) ?? null) : null,
     })) as ActividadBoleta[],
   };
 }
@@ -1477,6 +1494,30 @@ async function marcarBoletaGanadora(id: number, premio: "mayor" | "segundo" | nu
     })
     .eq("id", id);
   if (error) throw new Error(error.message);
+  return { ok: true as const };
+}
+
+/**
+ * Paga el premio de una boleta ganadora (natillera_pagar_premio). Con
+ * extracto_id queda unido a esa salida del banco; sin él, es efectivo.
+ */
+async function pagarPremio(p: PagoPremio) {
+  requireSupabaseEnv();
+  await q(
+    supabase.rpc("natillera_pagar_premio", {
+      p_boleta_id: p.boleta_id,
+      p_valor: p.valor,
+      p_fecha: p.fecha,
+      p_extracto_id: p.extracto_id,
+    }),
+  );
+  return { ok: true as const };
+}
+
+/** Anula un premio pagado en efectivo; si salió del banco se deshace desde Banco. */
+async function anularPremio(boletaId: number) {
+  requireSupabaseEnv();
+  await q(supabase.rpc("natillera_anular_premio", { p_boleta_id: boletaId }));
   return { ok: true as const };
 }
 
@@ -1551,4 +1592,6 @@ export const apiSupabase = {
   marcarBoletaPagada,
   marcarBoletaGanadora,
   actualizarActividad,
+  pagarPremio,
+  anularPremio,
 };

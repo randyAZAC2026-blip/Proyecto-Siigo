@@ -45,6 +45,7 @@ const NOMBRES_CONCEPTO: Record<string, string> = {
   ABONO_PRESTAMO: "Abono a préstamo",
   INTERESES_PRESTAMO: "Intereses de préstamo",
   MULTA: "Multa",
+  PREMIO: "Premio de actividad",
 };
 
 /** Nombre legible de un concepto de la natillera (AHORRO → "Ahorro"). */

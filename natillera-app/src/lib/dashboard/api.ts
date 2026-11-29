@@ -658,6 +658,10 @@ export interface ActividadResumen {
   participantes: number;
   recaudado: number;
   por_cobrar: number;
+  /** Solo modo Supabase (vw_actividades_resumen). */
+  premios_pagados?: number;
+  ganadoras?: number;
+  premios_por_pagar?: number;
 }
 
 export interface ActividadBoleta {
@@ -673,6 +677,19 @@ export interface ActividadBoleta {
   es_ganadora: boolean;
   premio_tipo: "mayor" | "segundo" | null;
   notas: string | null;
+  /** Pago del premio (solo modo Supabase): la transacción PREMIO y su fecha. */
+  premio_transaccion_id?: number | null;
+  premio_valor?: number | null;
+  premio_fecha?: string | null;
+}
+
+/** Pago del premio de una boleta ganadora: con salida del banco o en efectivo. */
+export interface PagoPremio {
+  boleta_id: number;
+  valor: number;
+  fecha: string;
+  /** Salida del banco con que se pagó; null = efectivo. */
+  extracto_id: number | null;
 }
 
 export interface ActividadDetalle {
@@ -863,6 +880,9 @@ const apiHttp = {
     post<{ ok: true }>(`/api/actividades/boletas/${id}/pagada`, { pagada }),
   marcarBoletaGanadora: (id: number, premio: "mayor" | "segundo" | null) =>
     post<{ ok: true }>(`/api/actividades/boletas/${id}/ganadora`, { premio }),
+  // Pago de premios: solo existe con Supabase (concepto PREMIO y sus funciones).
+  pagarPremio: (_p: PagoPremio): Promise<{ ok: true }> => soloNube(),
+  anularPremio: (_boletaId: number): Promise<{ ok: true }> => soloNube(),
 };
 
 // Selector de origen de datos según VITE_NAT_DATA_SOURCE.
