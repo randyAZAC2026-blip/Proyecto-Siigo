@@ -13,8 +13,16 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { formatCOP, parseCOP } from "@/lib/natillera/format";
-import { api, type Socio, type Periodo } from "@/lib/dashboard/api";
+import { api, USA_SUPABASE, type Socio, type Periodo } from "@/lib/dashboard/api";
 import { useApi } from "@/lib/dashboard/useApi";
+import { ModoSalida, PremioDesdeBanco } from "@/components/actividades/PremioDesdeBanco";
+import {
+  ActividadDeLinea,
+  actividadPorDefecto,
+  actividadesDelConcepto,
+  esConceptoConActividad,
+  vincularAportes,
+} from "@/components/actividades/ActividadDeLinea";
 
 const CONCEPTOS = [
   { key: "AHORRO", label: "Ahorro" },
@@ -74,6 +82,10 @@ export function RegistrarPagoModal({ open, onClose, onGuardado, preset, titulo }
   const [error, setError] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [ok, setOk] = useState<string | null>(null);
+  // Salida del banco: desglose normal o pago de un premio de rifa polla / actividad.
+  const [modo, setModo] = useState<"desglose" | "premio">("desglose");
+  // Rifa polla / actividad elegida a mano para cada concepto (si no, la propuesta).
+  const [actividadDe, setActividadDe] = useState<Record<string, string>>({});
 
   // Desde un movimiento del banco el pago SE DESGLOSA antes de registrarse:
   // no se supone ningún concepto. Una salida arranca con el préstamo entregado.
@@ -84,6 +96,12 @@ export function RegistrarPagoModal({ open, onClose, onGuardado, preset, titulo }
   const direccion = preset.direccion ?? (preset.concepto === "PRESTAMO" ? "egreso" : "ingreso");
   const esEgreso = direccion === "egreso";
   const conceptosValidos = CONCEPTOS;
+  // Aportes que se unen como boleta a la rifa polla o actividad del mes (solo nube).
+  const conActividades = USA_SUPABASE && !esEgreso;
+  const actividadesQ = useApi(
+    () => (conActividades ? api.listarActividades() : Promise.resolve([])),
+    [conActividades],
+  );
   const signo = (concepto: string) =>
     !desdeExtracto || !concepto || sentidoDe(concepto) === direccion ? 1 : -1;
 
@@ -97,6 +115,8 @@ export function RegistrarPagoModal({ open, onClose, onGuardado, preset, titulo }
     setBusqueda("");
     setError(null);
     setOk(null);
+    setModo("desglose");
+    setActividadDe({});
     setPeriodoId(preset.periodo_id ? String(preset.periodo_id) : "");
     if (preset.lineas && preset.lineas.length > 0) {
       setLineas(preset.lineas.map((l) => ({ id: idSeq++, concepto: l.concepto, valor: String(l.valor) })));
@@ -192,6 +212,16 @@ export function RegistrarPagoModal({ open, onClose, onGuardado, preset, titulo }
     }
   }
 
+  const periodoNombre = (periodos.data ?? []).find((p) => String(p.id) === periodoId)?.nombre ?? null;
+  const opcionesDe = (concepto: string) =>
+    esConceptoConActividad(concepto) ? actividadesDelConcepto(concepto, actividadesQ.data ?? []) : [];
+  const actividadElegida = (concepto: string): string => {
+    if (!esConceptoConActividad(concepto)) return "";
+    if (concepto in actividadDe) return actividadDe[concepto];
+    const d = actividadPorDefecto(concepto, opcionesDe(concepto), periodoNombre, fecha);
+    return d ? String(d.id) : "";
+  };
+
   async function guardar(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
@@ -223,11 +253,19 @@ export function RegistrarPagoModal({ open, onClose, onGuardado, preset, titulo }
         extracto_id: preset.extracto_id ?? null,
         lineas: preparadas,
       });
+      // Cada aporte de Rifa chance o Actividades queda como boleta en su actividad del mes.
+      const faltaron = conActividades
+        ? await vincularAportes(res.creadas ?? [], actividadElegida, opcionesDe, Number(socioId), fecha || null)
+        : [];
       setOk(
         `Guardado ${res.ids.length} concepto${res.ids.length > 1 ? "s" : ""} · Total ${formatCOP(res.total)}`,
       );
       onGuardado?.();
-      setTimeout(() => onClose(), 900);
+      if (faltaron.length > 0) {
+        setError(`El pago quedó guardado, pero falta la boleta en: ${faltaron.join("; ")}. Agrégala desde Actividades.`);
+      } else {
+        setTimeout(() => onClose(), 900);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -247,6 +285,18 @@ export function RegistrarPagoModal({ open, onClose, onGuardado, preset, titulo }
           )}
         </DialogHeader>
 
+        {desdeExtracto && esEgreso && USA_SUPABASE && <ModoSalida modo={modo} onModo={setModo} />}
+
+        {modo === "premio" && preset.extracto_id != null ? (
+          <PremioDesdeBanco
+            salida={{ id: preset.extracto_id, monto: -(preset.valor ?? 0), fecha: preset.fecha_pago ?? null }}
+            onPagado={() => {
+              onGuardado?.();
+              onClose();
+            }}
+            onCancelar={onClose}
+          />
+        ) : (
         <form onSubmit={guardar} className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
@@ -377,7 +427,8 @@ export function RegistrarPagoModal({ open, onClose, onGuardado, preset, titulo }
 
             <div className="space-y-2">
               {lineas.map((l) => (
-                <div key={l.id} className="flex items-center gap-2">
+                <div key={l.id} className="space-y-1">
+                <div className="flex items-center gap-2">
                   <select
                     aria-label="Concepto"
                     className={`flex-1 rounded-md border bg-[var(--color-surface)] px-2 py-1.5 text-sm ${
@@ -421,6 +472,15 @@ export function RegistrarPagoModal({ open, onClose, onGuardado, preset, titulo }
                   >
                     <X className="size-4" />
                   </Button>
+                </div>
+                {conActividades && esConceptoConActividad(l.concepto) && (
+                  <ActividadDeLinea
+                    concepto={l.concepto}
+                    opciones={opcionesDe(l.concepto)}
+                    valor={actividadElegida(l.concepto)}
+                    onCambio={(id) => setActividadDe((prev) => ({ ...prev, [l.concepto]: id }))}
+                  />
+                )}
                 </div>
               ))}
               {/* Atajos: agregan una línea con el concepto ya elegido. */}
@@ -488,6 +548,7 @@ export function RegistrarPagoModal({ open, onClose, onGuardado, preset, titulo }
             </Button>
           </DialogFooter>
         </form>
+        )}
       </DialogContent>
     </Dialog>
   );

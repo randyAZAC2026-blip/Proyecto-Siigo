@@ -55,6 +55,8 @@ import type {
   ActividadBoleta,
   ActividadDetalle,
   PagoPremio,
+  ResultadoDesglose,
+  AporteActividad,
 } from "./api";
 
 async function q<T>(builder: PromiseLike<{ data: T | null; error: { message: string } | null }>): Promise<T> {
@@ -1202,7 +1204,7 @@ async function crearTransaccion(t: NuevaTransaccion) {
   return data!;
 }
 
-async function crearDesglose(d: DesglosePago) {
+async function crearDesglose(d: DesglosePago): Promise<ResultadoDesglose> {
   requireSupabaseEnv();
   if (d.extracto_id != null) {
     // Todas las líneas se crean y se unen al movimiento juntas, o ninguna.
@@ -1221,9 +1223,11 @@ async function crearDesglose(d: DesglosePago) {
       ids: r.creadas.map((c) => c.id),
       extracto_id: d.extracto_id,
       total: r.creadas.reduce((s, c) => s + c.valor, 0),
+      creadas: r.creadas.map((c) => ({ id: c.id, concepto: c.concepto, valor: c.valor })),
     };
   }
   const ids: number[] = [];
+  const creadas: { id: number; concepto: string; valor: number }[] = [];
   let total = 0;
   for (const linea of d.lineas) {
     const res = await crearTransaccion({
@@ -1235,9 +1239,55 @@ async function crearDesglose(d: DesglosePago) {
       notas: linea.notas ?? d.notas,
     });
     ids.push(res.id);
+    creadas.push({ id: res.id, concepto: linea.concepto, valor: linea.valor });
     total += linea.valor;
   }
-  return { ids, extracto_id: null, total };
+  return { ids, extracto_id: null, total, creadas };
+}
+
+/**
+ * Une un aporte (Rifa chance o Actividades) a la rifa polla o actividad del
+ * mes. Si el socio ya tiene boletas asignadas sin pagar (p. ej. una rifa con
+ * números de lotería), marca como pagadas las que alcance el valor; si no,
+ * crea su boleta pagada con el número siguiente.
+ */
+async function vincularAporteActividad(a: AporteActividad) {
+  requireSupabaseEnv();
+  const [actividad, existentes] = await Promise.all([
+    q<{ valor_boleta: number }>(
+      supabase.from("actividades").select("valor_boleta").eq("id", a.actividad_id).limit(1).single(),
+    ),
+    q<{ id: number; numero: string; socio_id: number | null; pagada: boolean }[]>(
+      supabase.from("actividad_boletas").select("id, numero, socio_id, pagada").eq("actividad_id", a.actividad_id),
+    ),
+  ]);
+  const sinPagar = existentes
+    .filter((b) => b.socio_id === a.socio_id && !b.pagada)
+    .sort((x, y) => x.numero.localeCompare(y.numero));
+  if (sinPagar.length > 0) {
+    const precio = Number(actividad.valor_boleta) || 0;
+    const cuantas = precio > 0 ? Math.max(1, Math.floor(a.valor / precio)) : 1;
+    const ids = sinPagar.slice(0, cuantas).map((b) => b.id);
+    const { error } = await supabase
+      .from("actividad_boletas")
+      .update({ pagada: true, fecha_pago: a.fecha, transaccion_id: a.transaccion_id })
+      .in("id", ids);
+    if (error) throw new Error(error.message);
+    return { ok: true as const };
+  }
+  const mayor = existentes.reduce((m, b) => Math.max(m, Number.parseInt(b.numero, 10) || 0), 0);
+  const ancho = Math.max(3, ...existentes.map((b) => b.numero.length));
+  const { error } = await supabase.from("actividad_boletas").insert({
+    actividad_id: a.actividad_id,
+    numero: String(mayor + 1).padStart(ancho, "0"),
+    socio_id: a.socio_id,
+    pagada: true,
+    fecha_pago: a.fecha,
+    transaccion_id: a.transaccion_id,
+    notas: "Aportó $" + a.valor.toLocaleString("es-CO"),
+  });
+  if (error) throw new Error(error.message);
+  return { ok: true as const };
 }
 
 async function eliminarTransaccion(id: number) {
@@ -1645,4 +1695,5 @@ export const apiSupabase = {
   actualizarActividad,
   pagarPremio,
   anularPremio,
+  vincularAporteActividad,
 };

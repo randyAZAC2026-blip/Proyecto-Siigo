@@ -696,6 +696,24 @@ export interface ActividadBoleta {
 /** Destinos a los que el ganador puede abonar su premio. */
 export type ConceptoAbonoPremio = "AHORRO" | "ABONO_PRESTAMO" | "INTERESES_PRESTAMO";
 
+/** Resultado de registrar un desglose: las transacciones creadas, con su concepto. */
+export interface ResultadoDesglose {
+  ids: number[];
+  extracto_id: number | null;
+  total: number;
+  /** Solo modo Supabase. */
+  creadas?: { id: number; concepto: string; valor: number }[];
+}
+
+/** Aporte (Rifa chance o Actividades) que se une como boleta pagada a una actividad. */
+export interface AporteActividad {
+  actividad_id: number;
+  socio_id: number;
+  transaccion_id: number;
+  valor: number;
+  fecha: string | null;
+}
+
 /** Pago del premio de una boleta ganadora: con salida del banco o en efectivo. */
 export interface PagoPremio {
   boleta_id: number;
@@ -809,10 +827,9 @@ const apiHttp = {
       t,
     ),
   crearDesglose: (d: DesglosePago) =>
-    post<{ ids: number[]; extracto_id: number | null; total: number }>(
-      "/api/transacciones/desglose",
-      d,
-    ),
+    post<ResultadoDesglose>("/api/transacciones/desglose", d),
+  // Boleta de un aporte en la rifa polla o actividad del mes: solo con Supabase.
+  vincularAporteActividad: (_a: AporteActividad): Promise<{ ok: true }> => soloNube(),
   crearMovimientoBanco: (m: {
     banco: string;
     fecha: string;
