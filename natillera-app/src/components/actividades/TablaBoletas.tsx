@@ -1,7 +1,7 @@
 import { CheckCircle2, Circle, HandCoins, Medal, Trophy } from "lucide-react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
-import { formatCOP, formatFechaCorta } from "@/lib/natillera/format";
+import { formatCOP, formatFechaCorta, nombreConcepto } from "@/lib/natillera/format";
 import type { ActividadBoleta } from "@/lib/dashboard/api";
 
 /**
@@ -117,6 +117,7 @@ export function TablaBoletas({
                         Pagado {formatCOP(b.premio_valor ?? 0)}
                       </div>
                       <div className="text-[11px] text-[var(--color-muted)]">{formatFechaCorta(b.premio_fecha)}</div>
+                      <RepartoPremio boleta={b} />
                       <button
                         onClick={() => onAnularPremio(b)}
                         className="text-[11px] text-[var(--color-destructive)] underline-offset-2 hover:underline"
@@ -137,5 +138,22 @@ export function TablaBoletas({
         })}
       </TableBody>
     </Table>
+  );
+}
+
+/** Cómo quedó el premio: lo entregado y lo que el ganador abonó. */
+function RepartoPremio({ boleta }: { boleta: ActividadBoleta }) {
+  const abonos = boleta.premio_abonos ?? [];
+  if (abonos.length === 0) return null;
+  const entregado = (boleta.premio_valor ?? 0) - abonos.reduce((t, a) => t + a.valor, 0);
+  return (
+    <ul className="text-[11px] text-[var(--color-muted)] tabular-nums">
+      {entregado > 0 && <li>Entregado {formatCOP(entregado)}</li>}
+      {abonos.map((a) => (
+        <li key={a.concepto}>
+          {nombreConcepto(a.concepto)} {formatCOP(a.valor)}
+        </li>
+      ))}
+    </ul>
   );
 }

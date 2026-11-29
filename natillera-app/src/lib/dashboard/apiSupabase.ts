@@ -1456,12 +1456,15 @@ async function actividadDetalle(id: number): Promise<ActividadDetalle> {
       .eq("actividad_id", id)
       .order("numero", { ascending: true }),
   );
-  // Fecha en que se pagó cada premio (transacción PREMIO de la boleta).
-  const idsPremio = boletas.map((b: any) => b.premio_transaccion_id).filter((x: unknown) => x != null);
-  const fechaPremio = new Map<number, string | null>();
+  // Pago de cada premio: fecha de la transacción PREMIO y los abonos que eligió el ganador.
+  const pagadas = boletas.filter((b: any) => b.premio_transaccion_id != null);
+  const idsPremio = pagadas.flatMap((b: any) => [b.premio_transaccion_id, ...(b.premio_aplicaciones ?? [])]);
+  const txPremio = new Map<number, { fecha_pago: string | null; concepto: string; valor: number }>();
   if (idsPremio.length > 0) {
-    const pagos = await q<any[]>(supabase.from("transacciones").select("id, fecha_pago").in("id", idsPremio));
-    for (const t of pagos) fechaPremio.set(Number(t.id), t.fecha_pago ?? null);
+    const pagos = await q<any[]>(supabase.from("transacciones").select("id, fecha_pago, concepto, valor").in("id", idsPremio));
+    for (const t of pagos) {
+      txPremio.set(Number(t.id), { fecha_pago: t.fecha_pago ?? null, concepto: t.concepto, valor: Number(t.valor) });
+    }
   }
   return {
     actividad: {
@@ -1500,7 +1503,14 @@ async function actividadDetalle(id: number): Promise<ActividadDetalle> {
       notas: b.notas ?? null,
       premio_transaccion_id: b.premio_transaccion_id ?? null,
       premio_valor: b.premio_transaccion_id != null && b.premio_valor != null ? Number(b.premio_valor) : null,
-      premio_fecha: b.premio_transaccion_id != null ? (fechaPremio.get(Number(b.premio_transaccion_id)) ?? null) : null,
+      premio_fecha: b.premio_transaccion_id != null ? (txPremio.get(Number(b.premio_transaccion_id))?.fecha_pago ?? null) : null,
+      premio_abonos:
+        b.premio_transaccion_id != null
+          ? ((b.premio_aplicaciones ?? []) as number[])
+              .map((id) => txPremio.get(Number(id)))
+              .filter((t): t is { fecha_pago: string | null; concepto: string; valor: number } => !!t)
+              .map((t) => ({ concepto: t.concepto, valor: t.valor }))
+          : [],
     })) as ActividadBoleta[],
   };
 }
@@ -1532,8 +1542,9 @@ async function marcarBoletaGanadora(id: number, premio: "mayor" | "segundo" | nu
 }
 
 /**
- * Paga el premio de una boleta ganadora (natillera_pagar_premio). Con
- * extracto_id queda unido a esa salida del banco; sin él, es efectivo.
+ * Paga el premio de una boleta ganadora (natillera_pagar_premio). El ganador
+ * decide: lo que abona (ahorro, capital, intereses) y el resto se le entrega;
+ * con extracto_id lo entregado queda unido a esa salida del banco.
  */
 async function pagarPremio(p: PagoPremio) {
   requireSupabaseEnv();
@@ -1543,6 +1554,8 @@ async function pagarPremio(p: PagoPremio) {
       p_valor: p.valor,
       p_fecha: p.fecha,
       p_extracto_id: p.extracto_id,
+      p_aplicar: p.aplicar,
+      p_periodo_id: p.periodo_id,
     }),
   );
   return { ok: true as const };

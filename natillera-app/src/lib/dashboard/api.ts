@@ -681,15 +681,24 @@ export interface ActividadBoleta {
   premio_transaccion_id?: number | null;
   premio_valor?: number | null;
   premio_fecha?: string | null;
+  /** Lo que el ganador abonó con el premio (ahorro, capital, intereses). */
+  premio_abonos?: { concepto: string; valor: number }[];
 }
+
+/** Destinos a los que el ganador puede abonar su premio. */
+export type ConceptoAbonoPremio = "AHORRO" | "ABONO_PRESTAMO" | "INTERESES_PRESTAMO";
 
 /** Pago del premio de una boleta ganadora: con salida del banco o en efectivo. */
 export interface PagoPremio {
   boleta_id: number;
   valor: number;
   fecha: string;
-  /** Salida del banco con que se pagó; null = efectivo. */
+  /** Salida del banco con que se entregó; null = efectivo o nada entregado. */
   extracto_id: number | null;
+  /** Lo que el ganador decidió abonar; el resto se le entrega. */
+  aplicar: { concepto: ConceptoAbonoPremio; valor: number }[];
+  /** Periodo de los abonos (para que el ahorro cuente en ese mes). */
+  periodo_id: number | null;
 }
 
 export interface ActividadDetalle {

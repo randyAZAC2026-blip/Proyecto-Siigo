@@ -143,7 +143,8 @@ function ActividadDetalleView({
 
   const anularPremio = async (b: ActividadBoleta) => {
     const nombre = b.socio_nombre ?? b.nombre_externo ?? "";
-    if (!confirm(`¿Anular el pago del premio de ${formatCOP(b.premio_valor ?? 0)} a ${nombre}? La boleta queda como premio por pagar.`)) return;
+    const abonado = (b.premio_abonos ?? []).length > 0 ? " Se reversan también los abonos que hizo con el premio." : "";
+    if (!confirm(`¿Anular el pago del premio de ${formatCOP(b.premio_valor ?? 0)} a ${nombre}?${abonado} La boleta queda como premio por pagar.`)) return;
     try {
       await api.anularPremio(b.id);
       detalle.reload();
