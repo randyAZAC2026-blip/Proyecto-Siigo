@@ -41,7 +41,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_act_bol_premio_tx
   ON public.actividad_boletas(premio_transaccion_id) WHERE premio_transaccion_id IS NOT NULL;
 
 -- 3. Conciliar: PREMIO es salida -------------------------------------------
--- Copia de la función vigente; único cambio: el sentido de PREMIO.
+-- Copia de la función vigente con dos cambios: PREMIO cuenta como salida y,
+-- para abonos e intereses, se prefiere el préstamo activo que tiene saldo.
 CREATE OR REPLACE FUNCTION public.natillera_conciliar_extracto(p_extracto_id bigint, p_lineas jsonb)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -146,7 +147,8 @@ BEGIN
         ELSE
           SELECT * INTO v_prest FROM public.prestamos
            WHERE socio_id = v_socio AND estado = 'activo'
-           ORDER BY fecha_desembolso DESC NULLS LAST, id DESC LIMIT 1 FOR UPDATE;
+           -- Primero el que tiene saldo: un préstamo en 0 que siga "activo" no debe bloquear el abono.
+           ORDER BY (saldo_pendiente > 0) DESC, fecha_desembolso DESC NULLS LAST, id DESC LIMIT 1 FOR UPDATE;
         END IF;
         IF v_prest.id IS NULL THEN
           RAISE EXCEPTION 'Línea %: el socio no tiene un préstamo activo al cual aplicar %', v_i,
@@ -336,7 +338,8 @@ BEGIN
       IF v_concepto IN ('ABONO_PRESTAMO', 'INTERESES_PRESTAMO') THEN
         SELECT * INTO v_prest FROM public.prestamos
          WHERE socio_id = v_b.socio_id AND estado = 'activo'
-         ORDER BY fecha_desembolso DESC NULLS LAST, id DESC LIMIT 1 FOR UPDATE;
+         -- Primero el que tiene saldo: un préstamo en 0 que siga "activo" no debe bloquear el abono.
+         ORDER BY (saldo_pendiente > 0) DESC, fecha_desembolso DESC NULLS LAST, id DESC LIMIT 1 FOR UPDATE;
         IF v_prest.id IS NULL THEN
           RAISE EXCEPTION 'El ganador no tiene un préstamo activo al cual abonar %',
             CASE WHEN v_concepto = 'ABONO_PRESTAMO' THEN 'capital' ELSE 'intereses' END;
