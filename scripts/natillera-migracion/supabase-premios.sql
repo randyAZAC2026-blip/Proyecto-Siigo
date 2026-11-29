@@ -169,6 +169,10 @@ BEGIN
                  estado = CASE WHEN saldo_pendiente - v_valor <= 0 THEN 'pagado' ELSE estado END
            WHERE id = v_prest.id;
         END IF;
+        -- Las siguientes líneas del socio van al mismo préstamo, aunque este
+        -- abono lo haya saldado (abono que salda + intereses en un solo pago).
+        v_prest_nuevo := v_prest.id;
+        v_prest_socio := v_socio;
         v_prest := NULL;
       END IF;
 
@@ -255,6 +259,7 @@ DECLARE
   v_i        int := 0;
   v_id       bigint;
   v_prest    record;
+  v_prest_usado bigint;
 BEGIN
   IF NOT public.natillera_puede_escribir() THEN
     RAISE EXCEPTION 'Sin permiso para pagar premios' USING ERRCODE = '42501';
@@ -336,10 +341,15 @@ BEGIN
       v_apl_ids := v_apl_ids || v_id;
 
       IF v_concepto IN ('ABONO_PRESTAMO', 'INTERESES_PRESTAMO') THEN
-        SELECT * INTO v_prest FROM public.prestamos
-         WHERE socio_id = v_b.socio_id AND estado = 'activo'
-         -- Primero el que tiene saldo: un préstamo en 0 que siga "activo" no debe bloquear el abono.
-         ORDER BY (saldo_pendiente > 0) DESC, fecha_desembolso DESC NULLS LAST, id DESC LIMIT 1 FOR UPDATE;
+        IF v_prest_usado IS NOT NULL THEN
+          -- El mismo préstamo del abono anterior, aunque haya quedado saldado.
+          SELECT * INTO v_prest FROM public.prestamos WHERE id = v_prest_usado FOR UPDATE;
+        ELSE
+          SELECT * INTO v_prest FROM public.prestamos
+           WHERE socio_id = v_b.socio_id AND estado = 'activo'
+           -- Primero el que tiene saldo: un préstamo en 0 que siga "activo" no debe bloquear el abono.
+           ORDER BY (saldo_pendiente > 0) DESC, fecha_desembolso DESC NULLS LAST, id DESC LIMIT 1 FOR UPDATE;
+        END IF;
         IF v_prest.id IS NULL THEN
           RAISE EXCEPTION 'El ganador no tiene un préstamo activo al cual abonar %',
             CASE WHEN v_concepto = 'ABONO_PRESTAMO' THEN 'capital' ELSE 'intereses' END;
@@ -359,6 +369,7 @@ BEGIN
                  estado = CASE WHEN saldo_pendiente - v_valor <= 0 THEN 'pagado' ELSE estado END
            WHERE id = v_prest.id;
         END IF;
+        v_prest_usado := v_prest.id;
         v_prest := NULL;
       END IF;
     END LOOP;
