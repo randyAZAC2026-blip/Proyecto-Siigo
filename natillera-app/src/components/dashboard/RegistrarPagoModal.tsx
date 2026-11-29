@@ -16,6 +16,7 @@ import { formatCOP, parseCOP } from "@/lib/natillera/format";
 import { api, USA_SUPABASE, type Socio, type Periodo } from "@/lib/dashboard/api";
 import { useApi } from "@/lib/dashboard/useApi";
 import { ModoSalida, PremioDesdeBanco } from "@/components/actividades/PremioDesdeBanco";
+import { PagosSinBanco } from "@/components/dashboard/PagosSinBanco";
 import {
   ActividadDeLinea,
   actividadPorDefecto,
@@ -57,6 +58,8 @@ interface Linea {
   id: number;
   concepto: string;
   valor: string;
+  /** Pago ya registrado sin banco que se une a este movimiento (no se crea otro). */
+  transaccionId?: number;
 }
 
 interface Props {
@@ -203,11 +206,12 @@ export function RegistrarPagoModal({ open, onClose, onGuardado, preset, titulo }
   function autocompletar() {
     // Pone el "restante" en la última línea vacía o la última.
     if (restante <= 0) return;
-    const ultimaVacia = [...lineas].reverse().find((l) => parseCOP(l.valor) === 0);
+    const editables = lineas.filter((l) => l.transaccionId == null);
+    const ultimaVacia = [...editables].reverse().find((l) => parseCOP(l.valor) === 0);
     if (ultimaVacia) {
       updateLinea(ultimaVacia.id, { valor: String(parseCOP(ultimaVacia.valor) + restante) });
-    } else if (lineas.length > 0) {
-      const ultima = lineas[lineas.length - 1];
+    } else if (editables.length > 0) {
+      const ultima = editables[editables.length - 1];
       updateLinea(ultima.id, { valor: String(parseCOP(ultima.valor) + restante) });
     }
   }
@@ -229,7 +233,7 @@ export function RegistrarPagoModal({ open, onClose, onGuardado, preset, titulo }
     if (!socioId) return setError("Elige un socio");
     if (motivoBloqueo) return setError(motivoBloqueo);
     const preparadas = lineas
-      .map((l) => ({ concepto: l.concepto, valor: parseCOP(l.valor) }))
+      .map((l) => ({ concepto: l.concepto, valor: parseCOP(l.valor), transaccion_id: l.transaccionId }))
       .filter((l) => l.concepto && l.valor > 0);
     if (preparadas.length === 0)
       return setError("Ingresa al menos un concepto con su valor");
@@ -366,6 +370,22 @@ export function RegistrarPagoModal({ open, onClose, onGuardado, preset, titulo }
             </div>
           </div>
 
+          {conActividades && desdeExtracto && socioId && (
+            <PagosSinBanco
+              socioId={Number(socioId)}
+              fecha={fecha}
+              usados={new Set(lineas.flatMap((l) => (l.transaccionId != null ? [l.transaccionId] : [])))}
+              onUsar={(p) =>
+                setLineas((prev) => {
+                  // Reemplaza una línea vacía si la hay; si no, agrega una.
+                  const nueva: Linea = { id: idSeq++, concepto: p.concepto, valor: String(p.valor), transaccionId: p.id };
+                  const vacia = prev.find((l) => !l.concepto && parseCOP(l.valor) === 0);
+                  return vacia ? prev.map((l) => (l.id === vacia.id ? nueva : l)) : [...prev, nueva];
+                })
+              }
+            />
+          )}
+
           <div className="rounded-md border border-[var(--color-border)] p-3 space-y-3 bg-[var(--color-primary)]/[0.03]">
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <div>
@@ -437,6 +457,7 @@ export function RegistrarPagoModal({ open, onClose, onGuardado, preset, titulo }
                         : "border-[var(--color-border)]"
                     }`}
                     value={l.concepto}
+                    disabled={l.transaccionId != null}
                     onChange={(e) => updateLinea(l.id, { concepto: e.target.value })}
                   >
                     <option value="">— Elige el concepto —</option>
@@ -458,10 +479,16 @@ export function RegistrarPagoModal({ open, onClose, onGuardado, preset, titulo }
                   <Input
                     inputMode="numeric"
                     value={l.valor}
+                    readOnly={l.transaccionId != null}
                     onChange={(e) => updateLinea(l.id, { valor: e.target.value })}
                     placeholder="Valor"
                     className="w-32 tabular-nums"
                   />
+                  {l.transaccionId != null && (
+                    <span className="shrink-0 rounded-full bg-[var(--color-primary)]/10 px-2 py-0.5 text-[10px] font-medium text-[var(--color-primary)]">
+                      ya registrado
+                    </span>
+                  )}
                   <Button
                     type="button"
                     variant="ghost"
@@ -473,7 +500,7 @@ export function RegistrarPagoModal({ open, onClose, onGuardado, preset, titulo }
                     <X className="size-4" />
                   </Button>
                 </div>
-                {conActividades && esConceptoConActividad(l.concepto) && (
+                {conActividades && l.transaccionId == null && esConceptoConActividad(l.concepto) && (
                   <ActividadDeLinea
                     concepto={l.concepto}
                     opciones={opcionesDe(l.concepto)}

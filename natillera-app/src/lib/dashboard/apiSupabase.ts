@@ -56,6 +56,7 @@ import type {
   ActividadDetalle,
   PagoPremio,
   ResultadoDesglose,
+  PagoSinBanco,
   AporteActividad,
 } from "./api";
 
@@ -1210,14 +1211,19 @@ async function crearDesglose(d: DesglosePago): Promise<ResultadoDesglose> {
     // Todas las líneas se crean y se unen al movimiento juntas, o ninguna.
     const r = await conciliarExtracto(
       d.extracto_id,
-      d.lineas.map((l) => ({
-        socio_id: d.socio_id,
-        concepto: l.concepto,
-        valor: l.valor,
-        periodo_id: d.periodo_id ?? null,
-        fecha_pago: d.fecha_pago,
-        notas: l.notas ?? d.notas,
-      })),
+      d.lineas.map((l) =>
+        // Un pago ya registrado se une tal cual; el resto se crea.
+        l.transaccion_id != null
+          ? { transaccion_id: l.transaccion_id, valor: l.valor }
+          : {
+              socio_id: d.socio_id,
+              concepto: l.concepto,
+              valor: l.valor,
+              periodo_id: d.periodo_id ?? null,
+              fecha_pago: d.fecha_pago,
+              notas: l.notas ?? d.notas,
+            },
+      ),
     );
     return {
       ids: r.creadas.map((c) => c.id),
@@ -1243,6 +1249,33 @@ async function crearDesglose(d: DesglosePago): Promise<ResultadoDesglose> {
     total += linea.valor;
   }
   return { ids, extracto_id: null, total, creadas };
+}
+
+/**
+ * Pagos de entrada del socio, a ±7 días de la fecha, que no están unidos a
+ * ningún movimiento del banco: si el movimiento es uno de ellos, se une en vez
+ * de registrarlo otra vez.
+ */
+async function pagosSinBanco(socioId: number, fecha: string): Promise<PagoSinBanco[]> {
+  requireSupabaseEnv();
+  const dia = (n: number) => {
+    const d = new Date(`${fecha}T12:00:00`);
+    d.setDate(d.getDate() + n);
+    return d.toISOString().slice(0, 10);
+  };
+  const filas = await q<{ id: number; concepto: string; valor: number; fecha_pago: string | null; conciliaciones: { id: number }[] }[]>(
+    supabase
+      .from("transacciones")
+      .select("id, concepto, valor, fecha_pago, conciliaciones(id)")
+      .eq("socio_id", socioId)
+      .eq("tipo", "ingreso")
+      .gte("fecha_pago", dia(-7))
+      .lte("fecha_pago", dia(7))
+      .order("fecha_pago"),
+  );
+  return filas
+    .filter((t) => (t.conciliaciones ?? []).length === 0)
+    .map((t) => ({ id: t.id, concepto: t.concepto, valor: Number(t.valor), fecha_pago: t.fecha_pago }));
 }
 
 /**
@@ -1696,4 +1729,5 @@ export const apiSupabase = {
   pagarPremio,
   anularPremio,
   vincularAporteActividad,
+  pagosSinBanco,
 };

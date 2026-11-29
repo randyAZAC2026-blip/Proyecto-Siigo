@@ -628,6 +628,16 @@ export interface LineaDesglose {
   concepto: string;
   valor: number;
   notas?: string;
+  /** Pago ya registrado que se une al movimiento en vez de crear otro (solo con banco). */
+  transaccion_id?: number;
+}
+
+/** Pago del socio ya registrado que no está unido a ningún movimiento del banco. */
+export interface PagoSinBanco {
+  id: number;
+  concepto: string;
+  valor: number;
+  fecha_pago: string | null;
 }
 
 export interface DesglosePago {
@@ -830,6 +840,7 @@ const apiHttp = {
     post<ResultadoDesglose>("/api/transacciones/desglose", d),
   // Boleta de un aporte en la rifa polla o actividad del mes: solo con Supabase.
   vincularAporteActividad: (_a: AporteActividad): Promise<{ ok: true }> => soloNube(),
+  pagosSinBanco: (_socioId: number, _fecha: string): Promise<PagoSinBanco[]> => soloNube(),
   crearMovimientoBanco: (m: {
     banco: string;
     fecha: string;
