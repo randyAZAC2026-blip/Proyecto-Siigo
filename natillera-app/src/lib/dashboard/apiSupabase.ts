@@ -454,6 +454,40 @@ async function matrizActividades(): Promise<Matriz> {
   return armarMatriz(filas);
 }
 
+/**
+ * Rifa polla por socio y periodo. No hay vista en la base: se arma con los
+ * pagos de rifa (RIFA_CHANCE), con el mismo formato de las otras matrices
+ * (todos los periodos, solo socios tipo persona).
+ */
+async function matrizRifa(): Promise<Matriz> {
+  requireSupabaseEnv();
+  type Fila = { socio_id: number; periodo_id: number | null; valor: number; socios: { nombre: string; tipo: string } | null };
+  const [ps, pagos] = await Promise.all([
+    q<{ id: number; nombre: string; orden: number }[]>(supabase.from("periodos").select("id, nombre, orden").order("orden")),
+    todasLasFilas<Fila>((desde, hasta) =>
+      supabase
+        .from("transacciones")
+        .select("socio_id, periodo_id, valor, socios(nombre, tipo)")
+        .eq("concepto", "RIFA_CHANCE")
+        .order("id")
+        .range(desde, hasta),
+    ),
+  ]);
+  const periodo = new Map(ps.map((p) => [p.id, p]));
+  const suma = new Map<string, { socio_id: number; nombre: string; periodo: string; orden_periodo: number; valor: number }>();
+  for (const t of pagos) {
+    const p = t.periodo_id != null ? periodo.get(t.periodo_id) : undefined;
+    if (!p || t.socios?.tipo !== "persona") continue;
+    const k = `${t.socio_id}|${p.id}`;
+    const f = suma.get(k) ?? { socio_id: t.socio_id, nombre: t.socios.nombre, periodo: p.nombre, orden_periodo: p.orden, valor: 0 };
+    f.valor += Number(t.valor);
+    suma.set(k, f);
+  }
+  const m = armarMatriz([...suma.values()]);
+  // Todos los periodos, aunque no haya pagos (como en las vistas de la base).
+  return { ...m, meses: ps.map((p) => ({ nombre: p.nombre, orden: p.orden })) };
+}
+
 function armarMatriz(filas: any[]): Matriz {
   const mesesMap = new Map<string, number>();
   const socios = new Map<number, { socio_id: number; nombre: string; total: number; celdas: Record<string, number> }>();
@@ -1563,6 +1597,7 @@ export const apiSupabase = {
   socioById,
   matrizAhorro,
   matrizActividades,
+  matrizRifa,
   matrizPrestamos,
   moraIntereses,
   moraAhorros,

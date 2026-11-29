@@ -756,6 +756,7 @@ const apiHttp = {
   socioById: (id: number) => get<HistorialSocio>(`/api/socios/${id}`),
   matrizAhorro: () => get<Matriz>("/api/matriz-ahorro"),
   matrizActividades: () => get<Matriz>("/api/matriz-actividades"),
+  matrizRifa: (): Promise<Matriz> => soloNube(),
   matrizPrestamos: () => get<MatrizPrestamos>("/api/matriz-prestamos"),
   moraIntereses: (detalle = false) =>
     get<MoraReporte>(`/api/mora-intereses${detalle ? "?detalle=true" : ""}`),

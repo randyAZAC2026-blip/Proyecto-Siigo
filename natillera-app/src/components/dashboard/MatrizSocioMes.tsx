@@ -10,7 +10,8 @@ import {
 import { formatCOP } from "@/lib/natillera/format";
 import type { Matriz } from "@/lib/dashboard/api";
 
-export function MatrizAhorros({ matriz }: { matriz: Matriz }) {
+/** Tabla socio × mes de un concepto (ahorro, rifa polla, actividades) con totales. */
+export function MatrizSocioMes({ matriz }: { matriz: Matriz }) {
   const cortaMes = (n: string) => n.charAt(0) + n.slice(1, 3).toLowerCase();
   const socios = matriz.socios.filter((s) => s.total > 0);
   const totalMes = (mes: string) => socios.reduce((t, s) => t + (s.celdas[mes] || 0), 0);
