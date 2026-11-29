@@ -34,6 +34,7 @@ export type Vista =
   | "simulador"
   | "banco"
   | "actividades"
+  | "rifa-polla"
   | "local"
   // Vistas del socio (solo lo suyo)
   | "mi-inicio"
@@ -68,7 +69,8 @@ export const GRUPOS_ADMIN: Grupo[] = [
       { key: "control", label: "Control de pagos", Icon: CheckCircle2 },
       { key: "prestamos", label: "Préstamos", Icon: HandCoins },
       { key: "referidos", label: "Referidos", Icon: UserPlus },
-      { key: "actividades", label: "Actividades", corto: "Rifas", Icon: Sparkles },
+      { key: "rifa-polla", label: "Rifa polla", corto: "Rifa polla", Icon: Ticket },
+      { key: "actividades", label: "Actividades", corto: "Actividades", Icon: Sparkles },
     ],
   },
   {

@@ -11,6 +11,7 @@
 --    recibir el premio (banco o efectivo) y/o abonarlo a ahorro, capital o
 --    intereses de su préstamo.
 -- 5. Vistas: premios pagados por actividad y en el panel.
+-- 6. Tipo propio para la rifa polla (rubro aparte de las actividades).
 -- ============================================================
 
 BEGIN;
@@ -513,10 +514,29 @@ CREATE OR REPLACE VIEW public.vw_panel_financiero WITH (security_invoker = true)
      CROSS JOIN s)
      LEFT JOIN b ON (true));
 
+-- 6. Rifa polla: tipo propio para separarla de las actividades -------------
+-- Se quita el CHECK vigente del tipo (sea cual sea su nombre) y se crea uno que
+-- admite 'rifa_polla'. Las actividades "Rifa polla ..." pasan a ese tipo.
+DO $$
+DECLARE c record;
+BEGIN
+  FOR c IN SELECT conname FROM pg_constraint
+            WHERE conrelid = 'public.actividades'::regclass AND contype = 'c'
+              AND pg_get_constraintdef(oid) ILIKE '%tipo%'
+  LOOP
+    EXECUTE format('ALTER TABLE public.actividades DROP CONSTRAINT %I', c.conname);
+  END LOOP;
+END $$;
+ALTER TABLE public.actividades ADD CONSTRAINT actividades_tipo_check
+  CHECK (tipo IN ('rifa', 'rifa_polla', 'bazar', 'otra'));
+UPDATE public.actividades SET tipo = 'rifa_polla'
+ WHERE nombre ILIKE 'Rifa polla%' AND tipo <> 'rifa_polla';
+
 COMMIT;
 
--- Verificación: debe mostrar PREMIO en el check, las columnas premio_* y las 2 funciones.
+-- Verificación: PREMIO en el check, las columnas premio_*, las 2 funciones y 11 rifas polla.
 SELECT 'concepto' AS que, pg_get_constraintdef(oid) AS detalle FROM pg_constraint WHERE conname = 'transacciones_concepto_check'
 UNION ALL SELECT 'columna', column_name FROM information_schema.columns
  WHERE table_schema = 'public' AND table_name = 'actividad_boletas' AND column_name LIKE 'premio_%'
-UNION ALL SELECT 'funcion', proname FROM pg_proc WHERE proname IN ('natillera_pagar_premio', 'natillera_anular_premio');
+UNION ALL SELECT 'funcion', proname FROM pg_proc WHERE proname IN ('natillera_pagar_premio', 'natillera_anular_premio')
+UNION ALL SELECT 'rifas polla', count(*)::text FROM public.actividades WHERE tipo = 'rifa_polla';

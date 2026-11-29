@@ -357,6 +357,9 @@ async function resumen(): Promise<Resumen> {
         .from("vw_actividades_resumen")
         .select("id, nombre, boletas_pagadas, boletas_asignadas, estado, fecha_evento")
         .eq("estado", "activa")
+        // La rifa polla es otro rubro: el indicador es de actividades.
+        .neq("tipo", "rifa_polla")
+        .not("nombre", "ilike", "Rifa polla%")
         .order("fecha_evento", { ascending: false })
         .limit(1),
     ),

@@ -1,26 +1,52 @@
 import { useState } from "react";
-import { Sparkles, AlertCircle, RefreshCw, ChevronLeft, Search, Calendar } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+import { Sparkles, AlertCircle, RefreshCw, ChevronLeft, Search, Calendar, Ticket } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { formatCOP } from "@/lib/natillera/format";
-import { api, USA_SUPABASE, type ActividadBoleta } from "@/lib/dashboard/api";
+import { api, esRifaPolla, USA_SUPABASE, type ActividadBoleta } from "@/lib/dashboard/api";
 import { useApi } from "@/lib/dashboard/useApi";
 import { EditarActividadModal } from "@/components/actividades/EditarActividadModal";
 import { ActividadCard } from "@/components/actividades/ActividadCard";
 import { TablaBoletas } from "@/components/actividades/TablaBoletas";
 import { PagarPremioModal } from "@/components/actividades/PagarPremioModal";
 import { ResumenActividad } from "@/components/actividades/ResumenActividad";
+import { ResumenRubro } from "@/components/actividades/ResumenRubro";
+import { EncabezadoRubro } from "@/components/actividades/EncabezadoRubro";
 
-export function ActividadesPage({ onVolver }: { onVolver: () => void }) {
+/** Dos rubros aparte: la rifa polla mensual y las demás actividades. */
+export type Rubro = "rifa_polla" | "actividades";
+
+const RUBROS: Record<Rubro, { titulo: string; subtitulo: string; conteo: string; vacio: string; Icon: LucideIcon }> = {
+  rifa_polla: {
+    titulo: "Rifa polla",
+    subtitulo: "Rifas polla mensuales: $5.000 por boleta. Marca el ganador de cada mes y paga su premio.",
+    conteo: "Rifas polla",
+    vacio: "Aún no hay rifas polla registradas.",
+    Icon: Ticket,
+  },
+  actividades: {
+    titulo: "Actividades",
+    subtitulo: "Rifas, bazares y eventos de la natillera.",
+    conteo: "Actividades",
+    vacio: "Aún no hay actividades registradas.",
+    Icon: Sparkles,
+  },
+};
+
+export function ActividadesPage({ rubro, onVolver }: { rubro: Rubro; onVolver: () => void }) {
   const [actividadId, setActividadId] = useState<number | null>(null);
   const lista = useApi(() => api.listarActividades(), []);
+  const r = RUBROS[rubro];
+  const delRubro = (lista.data ?? []).filter((a) => esRifaPolla(a) === (rubro === "rifa_polla"));
 
   if (actividadId !== null) {
     return (
       <ActividadDetalleView
         actividadId={actividadId}
+        volverA={r.titulo}
         onVolver={() => {
           // Al volver, el listado refleja ganadores y premios pagados en el detalle.
           setActividadId(null);
@@ -32,10 +58,11 @@ export function ActividadesPage({ onVolver }: { onVolver: () => void }) {
 
   return (
     <div className="space-y-4">
-      <PageHeader
+      <EncabezadoRubro
         onVolver={onVolver}
-        titulo="Actividades"
-        subtitulo="Rifas y eventos de la natillera"
+        titulo={r.titulo}
+        subtitulo={r.subtitulo}
+        Icon={r.Icon}
         onRecargar={lista.reload}
         cargando={lista.loading}
       />
@@ -51,17 +78,17 @@ export function ActividadesPage({ onVolver }: { onVolver: () => void }) {
         <Skeleton className="h-40 rounded-[var(--radius-card)]" />
       )}
 
-      {lista.data && lista.data.length === 0 && (
+      {lista.data && delRubro.length === 0 && (
         <Card className="rounded-[var(--radius-card)] border-[var(--color-border)]">
-          <CardContent className="py-8 text-center text-sm text-[var(--color-muted)]">
-            Aún no hay actividades registradas.
-          </CardContent>
+          <CardContent className="py-8 text-center text-sm text-[var(--color-muted)]">{r.vacio}</CardContent>
         </Card>
       )}
 
-      {lista.data && lista.data.length > 0 && (
+      {delRubro.length > 0 && <ResumenRubro actividades={delRubro} nombre={r.conteo} />}
+
+      {delRubro.length > 0 && (
         <div className="grid gap-3 sm:grid-cols-2">
-          {lista.data.map((a) => (
+          {delRubro.map((a) => (
             <ActividadCard key={a.id} actividad={a} onAbrir={() => setActividadId(a.id)} />
           ))}
         </div>
@@ -70,52 +97,16 @@ export function ActividadesPage({ onVolver }: { onVolver: () => void }) {
   );
 }
 
-function PageHeader({
-  onVolver,
-  titulo,
-  subtitulo,
-  onRecargar,
-  cargando,
-}: {
-  onVolver: () => void;
-  titulo: string;
-  subtitulo?: string;
-  onRecargar?: () => void;
-  cargando?: boolean;
-}) {
-  return (
-    <div className="flex items-start justify-between gap-3">
-      <div>
-        <h1 className="flex items-center gap-2 text-2xl font-semibold text-[var(--color-text)]">
-          <Sparkles className="size-6 text-[var(--color-primary)]" />
-          {titulo}
-        </h1>
-        {subtitulo && (
-          <p className="text-sm text-[var(--color-muted)] mt-1">{subtitulo}</p>
-        )}
-      </div>
-      <div className="flex gap-2">
-        {onRecargar && (
-          <Button variant="outline" size="sm" onClick={onRecargar} disabled={cargando}>
-            <RefreshCw className={`size-4 ${cargando ? "animate-spin" : ""}`} />
-            Actualizar
-          </Button>
-        )}
-        <Button variant="ghost" size="sm" onClick={onVolver}>
-          ← Volver
-        </Button>
-      </div>
-    </div>
-  );
-}
-
 // =========================== DETALLE ===========================
 
 function ActividadDetalleView({
   actividadId,
+  volverA,
   onVolver,
 }: {
   actividadId: number;
+  /** Nombre de la ventana a la que se vuelve (Rifa polla o Actividades). */
+  volverA: string;
   onVolver: () => void;
 }) {
   const detalle = useApi(() => api.actividadDetalle(actividadId), [actividadId]);
@@ -159,7 +150,7 @@ function ActividadDetalleView({
         <div>
           <Button variant="ghost" size="sm" className="mb-1 px-1 h-7" onClick={onVolver}>
             <ChevronLeft className="size-4" />
-            Actividades
+            {volverA}
           </Button>
           <h1 className="text-2xl font-semibold text-[var(--color-text)]">
             {detalle.data?.actividad.nombre ?? "Cargando…"}

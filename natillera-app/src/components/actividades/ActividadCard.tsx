@@ -2,7 +2,7 @@ import { Calendar, Medal, Sparkles, Ticket, Trophy } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { formatCOP } from "@/lib/natillera/format";
-import type { ActividadResumen } from "@/lib/dashboard/api";
+import { esRifaPolla, type ActividadResumen } from "@/lib/dashboard/api";
 
 /** Tarjeta de una actividad en el listado: premios, recaudo y avance de cobro. */
 export function ActividadCard({ actividad, onAbrir }: { actividad: ActividadResumen; onAbrir: () => void }) {
@@ -10,7 +10,7 @@ export function ActividadCard({ actividad, onAbrir }: { actividad: ActividadResu
     actividad.boletas_asignadas > 0
       ? Math.round((actividad.boletas_pagadas / actividad.boletas_asignadas) * 100)
       : 0;
-  const esRifa = actividad.tipo === "rifa";
+  const esRifa = actividad.tipo === "rifa" || esRifaPolla(actividad);
   const premios = actividad.premios as Record<string, number | string>;
   const porPagar = actividad.premios_por_pagar ?? 0;
   const pagados = actividad.premios_pagados ?? 0;

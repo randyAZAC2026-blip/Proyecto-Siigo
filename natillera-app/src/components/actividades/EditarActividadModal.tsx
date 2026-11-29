@@ -93,6 +93,7 @@ export function EditarActividadModal({ actividad, onGuardado }: Props) {
                 onChange={(e) => setTipo(e.target.value as ActividadResumen["tipo"])}
               >
                 <option value="rifa">Rifa</option>
+                <option value="rifa_polla">Rifa polla (mensual)</option>
                 <option value="bazar">Bazar</option>
                 <option value="otra">Otra</option>
               </select>

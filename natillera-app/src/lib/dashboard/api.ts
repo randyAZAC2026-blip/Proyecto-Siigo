@@ -644,7 +644,7 @@ export interface DesglosePago {
 export interface ActividadResumen {
   id: number;
   nombre: string;
-  tipo: "rifa" | "bazar" | "otra";
+  tipo: "rifa" | "rifa_polla" | "bazar" | "otra";
   descripcion: string | null;
   fecha_evento: string | null;
   valor_boleta: number;
@@ -662,6 +662,14 @@ export interface ActividadResumen {
   premios_pagados?: number;
   ganadoras?: number;
   premios_por_pagar?: number;
+}
+
+/**
+ * La rifa polla mensual es un rubro aparte de las actividades. Se reconoce por
+ * su tipo o, mientras no se corra supabase-premios.sql, por el nombre.
+ */
+export function esRifaPolla(a: Pick<ActividadResumen, "tipo" | "nombre">): boolean {
+  return a.tipo === "rifa_polla" || /^rifa polla\b/i.test(a.nombre.trim());
 }
 
 export interface ActividadBoleta {
@@ -708,7 +716,7 @@ export interface ActividadDetalle {
 
 export interface ActividadPatch {
   nombre?: string;
-  tipo?: "rifa" | "bazar" | "otra";
+  tipo?: "rifa" | "rifa_polla" | "bazar" | "otra";
   descripcion?: string | null;
   fecha_evento?: string | null;
   valor_boleta?: number;

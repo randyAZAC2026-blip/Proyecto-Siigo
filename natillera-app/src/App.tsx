@@ -220,7 +220,8 @@ function Estructura({ perfil, onSalir }: { perfil: Perfil | null; onSalir?: () =
                 {vista === "liquidacion" && <LiquidacionPage onVolver={volverPanel} />}
                 {vista === "simulador" && <SimuladorLiquidacionPage onVolver={volverPanel} />}
                 {vista === "banco" && <BancoPage onVolver={volverPanel} />}
-                {vista === "actividades" && <ActividadesPage onVolver={volverPanel} />}
+                {vista === "rifa-polla" && <ActividadesPage key="rifa-polla" rubro="rifa_polla" onVolver={volverPanel} />}
+                {vista === "actividades" && <ActividadesPage key="actividades" rubro="actividades" onVolver={volverPanel} />}
                 {vista === "local" && <NatilleraPage />}
               </>
             )}
