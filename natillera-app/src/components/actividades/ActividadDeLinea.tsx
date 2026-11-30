@@ -1,4 +1,5 @@
-import { api, esRifaPolla, type ActividadResumen } from "@/lib/dashboard/api";
+import { api, esRifaPolla, type ActividadResumen, type Periodo } from "@/lib/dashboard/api";
+import { periodoDeActividad } from "@/lib/dashboard/periodos";
 
 /** Conceptos de entrada que se unen como boleta a una rifa polla o actividad. */
 export const CONCEPTOS_CON_ACTIVIDAD = ["RIFA_CHANCE", "ACTIVIDADES"] as const;
@@ -15,27 +16,22 @@ export function actividadesDelConcepto(concepto: ConceptoConActividad, todas: Ac
 }
 
 /**
- * Actividad propuesta: para Rifa chance, la rifa polla del periodo elegido
- * ("Rifa polla octubre …") o, si no hay, la del mes de la fecha; para
- * Actividades, la del mismo mes de la fecha.
+ * Actividad propuesta: la del periodo (mes) elegido, no la del día del pago:
+ * quien paga el 1-sep las boletas de agosto va a la de agosto. Para
+ * Actividades, si ese mes no tiene, la activa más reciente (p. ej. una rifa
+ * que se sigue pagando después de su fecha). La rifa polla no se adivina: si
+ * el mes no tiene la suya, queda sin rifa polla.
  */
 export function actividadPorDefecto(
   concepto: ConceptoConActividad,
   opciones: ActividadResumen[],
-  periodoNombre: string | null,
-  fecha: string,
+  periodo: Periodo | undefined,
+  periodos: Periodo[],
 ): ActividadResumen | undefined {
-  const mes = fecha.slice(0, 7);
-  if (concepto === "RIFA_CHANCE") {
-    const prefijo = periodoNombre ? `rifa polla ${periodoNombre.toLowerCase()}` : null;
-    // La del periodo elegido; si no existe, la del mes de la fecha.
-    return (
-      (prefijo ? opciones.find((a) => a.nombre.toLowerCase().startsWith(prefijo)) : undefined) ??
-      opciones.find((a) => (a.fecha_evento ?? "").slice(0, 7) === mes)
-    );
-  }
-  const delMes = opciones.filter((a) => (a.fecha_evento ?? "").slice(0, 7) === mes);
-  return delMes.find((a) => a.estado === "activa") ?? delMes[0];
+  const delMes = periodo ? opciones.filter((a) => periodoDeActividad(a, periodos)?.id === periodo.id) : [];
+  const propuesta = delMes.find((a) => a.estado === "activa") ?? delMes[0];
+  if (propuesta || concepto === "RIFA_CHANCE") return propuesta;
+  return opciones.find((a) => a.estado === "activa");
 }
 
 /** Selector "¿A qué corresponde?" debajo de una línea de Rifa chance o Actividades. */
@@ -43,12 +39,15 @@ export function ActividadDeLinea({
   concepto,
   opciones,
   valor,
+  mes,
   onCambio,
 }: {
   concepto: ConceptoConActividad;
   opciones: ActividadResumen[];
   /** Id de la actividad, o "" para "Sin actividad". */
   valor: string;
+  /** Periodo de la actividad elegida: el mes en que queda el pago. */
+  mes?: string;
   onCambio: (id: string) => void;
 }) {
   return (
@@ -69,6 +68,7 @@ export function ActividadDeLinea({
           </option>
         ))}
       </select>
+      {mes && <span>Se registra en el mes de {mes}.</span>}
     </div>
   );
 }

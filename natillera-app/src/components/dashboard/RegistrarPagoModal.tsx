@@ -24,6 +24,7 @@ import {
   esConceptoConActividad,
   vincularAportes,
 } from "@/components/actividades/ActividadDeLinea";
+import { periodoDeActividad, periodoPorCorte } from "@/lib/dashboard/periodos";
 
 const CONCEPTOS = [
   { key: "AHORRO", label: "Ahorro" },
@@ -135,15 +136,13 @@ export function RegistrarPagoModal({ open, onClose, onGuardado, preset, titulo }
     ]);
   }, [open, preset, desdeExtracto, esEgreso]);
 
-  // Periodo sugerido por el mes de la fecha, solo si aún no hay uno elegido.
+  // Periodo sugerido por el corte (un pago del 1-sep es de AGOSTO), solo si aún no hay uno elegido.
   useEffect(() => {
     if (!open || !periodos.data || preset.periodo_id) return;
     setPeriodoId((actual) => {
       if (actual) return actual;
       const iso = preset.fecha_pago || new Date().toISOString().slice(0, 10);
-      const mes = new Date(iso + "T00:00:00").getMonth() + 1;
-      const orden = ((mes + 1) % 12) + 1;
-      const match = periodos.data!.find((p) => p.orden === orden);
+      const match = periodoPorCorte(iso, periodos.data!);
       return match ? String(match.id) : "";
     });
   }, [open, periodos.data, preset.periodo_id, preset.fecha_pago]);
@@ -224,14 +223,21 @@ export function RegistrarPagoModal({ open, onClose, onGuardado, preset, titulo }
     }
   }
 
-  const periodoNombre = (periodos.data ?? []).find((p) => String(p.id) === periodoId)?.nombre ?? null;
+  const listaPeriodos = periodos.data ?? [];
+  const periodoSel = listaPeriodos.find((p) => String(p.id) === periodoId);
   const opcionesDe = (concepto: string) =>
     esConceptoConActividad(concepto) ? actividadesDelConcepto(concepto, actividadesQ.data ?? []) : [];
   const actividadElegida = (concepto: string): string => {
     if (!esConceptoConActividad(concepto)) return "";
     if (concepto in actividadDe) return actividadDe[concepto];
-    const d = actividadPorDefecto(concepto, opcionesDe(concepto), periodoNombre, fecha);
+    const d = actividadPorDefecto(concepto, opcionesDe(concepto), periodoSel, listaPeriodos);
     return d ? String(d.id) : "";
+  };
+  // El pago de una rifa polla o actividad queda en el mes de la actividad, no en el del pago.
+  const periodoDeLinea = (concepto: string) => {
+    const actId = conActividades ? actividadElegida(concepto) : "";
+    if (!actId) return undefined;
+    return periodoDeActividad(opcionesDe(concepto).find((a) => String(a.id) === actId), listaPeriodos);
   };
 
   async function guardar(e: React.FormEvent) {
@@ -241,7 +247,12 @@ export function RegistrarPagoModal({ open, onClose, onGuardado, preset, titulo }
     if (!socioId) return setError("Elige un socio");
     if (motivoBloqueo) return setError(motivoBloqueo);
     const preparadas = lineas
-      .map((l) => ({ concepto: l.concepto, valor: parseCOP(l.valor), transaccion_id: l.transaccionId }))
+      .map((l) => ({
+        concepto: l.concepto,
+        valor: parseCOP(l.valor),
+        transaccion_id: l.transaccionId,
+        periodo_id: l.transaccionId == null ? periodoDeLinea(l.concepto)?.id : undefined,
+      }))
       .filter((l) => l.concepto && l.valor > 0);
     if (preparadas.length === 0)
       return setError("Ingresa al menos un concepto con su valor");
@@ -514,6 +525,7 @@ export function RegistrarPagoModal({ open, onClose, onGuardado, preset, titulo }
                     concepto={l.concepto}
                     opciones={opcionesDe(l.concepto)}
                     valor={actividadElegida(l.concepto)}
+                    mes={periodoDeLinea(l.concepto)?.nombre}
                     onCambio={(id) => setActividadDe((prev) => ({ ...prev, [l.concepto]: id }))}
                   />
                 )}

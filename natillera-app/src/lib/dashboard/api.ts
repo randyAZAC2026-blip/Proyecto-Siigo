@@ -630,6 +630,8 @@ export interface LineaDesglose {
   notas?: string;
   /** Pago ya registrado que se une al movimiento en vez de crear otro (solo con banco). */
   transaccion_id?: number;
+  /** Periodo propio de la línea (el de su rifa polla o actividad); si no, el del desglose. */
+  periodo_id?: number | null;
 }
 
 /** Pago del socio ya registrado que no está unido a ningún movimiento del banco. */

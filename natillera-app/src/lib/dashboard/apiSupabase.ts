@@ -1219,7 +1219,7 @@ async function crearDesglose(d: DesglosePago): Promise<ResultadoDesglose> {
               socio_id: d.socio_id,
               concepto: l.concepto,
               valor: l.valor,
-              periodo_id: d.periodo_id ?? null,
+              periodo_id: l.periodo_id ?? d.periodo_id ?? null,
               fecha_pago: d.fecha_pago,
               notas: l.notas ?? d.notas,
             },
@@ -1241,7 +1241,7 @@ async function crearDesglose(d: DesglosePago): Promise<ResultadoDesglose> {
       concepto: linea.concepto,
       valor: linea.valor,
       fecha_pago: d.fecha_pago,
-      periodo_id: d.periodo_id,
+      periodo_id: linea.periodo_id ?? d.periodo_id,
       notas: linea.notas ?? d.notas,
     });
     ids.push(res.id);
