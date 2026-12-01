@@ -17,6 +17,7 @@ import type {
   Socio,
   Matriz,
   MatrizPrestamos,
+  ValidacionMensual,
   MoraReporte,
   MoraAhorroReporte,
   Liquidacion,
@@ -59,6 +60,8 @@ import type {
   PagoSinBanco,
   AporteActividad,
 } from "./api";
+import { CONCEPTOS_VALIDACION, type ConceptoValidacion } from "./api";
+import { periodoPorCorte } from "./periodos";
 
 async function q<T>(builder: PromiseLike<{ data: T | null; error: { message: string } | null }>): Promise<T> {
   requireSupabaseEnv();
@@ -492,6 +495,36 @@ async function matrizRifa(): Promise<Matriz> {
   const m = armarMatriz([...suma.values()]);
   // Todos los periodos, aunque no haya pagos (como en las vistas de la base).
   return { ...m, meses: ps.map((p) => ({ nombre: p.nombre, orden: p.orden })) };
+}
+
+/**
+ * Validación mes a mes: suma por periodo (fila) de ahorro, rifa, intereses,
+ * préstamos entregados, actividades y abonos (columnas). Con socioId, solo
+ * ese socio. Un pago sin periodo cuenta en el mes de su corte.
+ */
+async function validacionMensual(socioId: number | null): Promise<ValidacionMensual> {
+  requireSupabaseEnv();
+  type Fila = { periodo_id: number | null; concepto: ConceptoValidacion; valor: number; fecha_pago: string | null };
+  const [ps, txs] = await Promise.all([
+    q<Periodo[]>(supabase.from("periodos").select("*").order("orden")),
+    todasLasFilas<Fila>((desde, hasta) => {
+      let consulta = supabase
+        .from("transacciones")
+        .select("periodo_id, concepto, valor, fecha_pago")
+        .in("concepto", [...CONCEPTOS_VALIDACION]);
+      if (socioId != null) consulta = consulta.eq("socio_id", socioId);
+      return consulta.order("id").range(desde, hasta);
+    }),
+  ]);
+  const meses = ps.map((p) => ({ id: p.id, nombre: p.nombre, orden: p.orden, valores: {} as ValidacionMensual["meses"][number]["valores"] }));
+  const porId = new Map(meses.map((m) => [m.id, m]));
+  for (const t of txs) {
+    const id = t.periodo_id ?? (t.fecha_pago ? periodoPorCorte(t.fecha_pago, ps)?.id : undefined);
+    const mes = id != null ? porId.get(id) : undefined;
+    if (!mes) continue;
+    mes.valores[t.concepto] = (mes.valores[t.concepto] ?? 0) + Number(t.valor);
+  }
+  return { meses: meses.map(({ nombre, orden, valores }) => ({ nombre, orden, valores })) };
 }
 
 function armarMatriz(filas: any[]): Matriz {
@@ -1697,6 +1730,7 @@ export const apiSupabase = {
   matrizAhorro,
   matrizActividades,
   matrizRifa,
+  validacionMensual,
   matrizPrestamos,
   moraIntereses,
   moraAhorros,

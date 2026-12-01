@@ -343,6 +343,22 @@ export interface MatrizPrestamos {
   }[];
 }
 
+/** Conceptos que se validan mes a mes (columnas del módulo de validación). */
+export const CONCEPTOS_VALIDACION = [
+  "AHORRO",
+  "RIFA_CHANCE",
+  "INTERESES_PRESTAMO",
+  "PRESTAMO",
+  "ACTIVIDADES",
+  "ABONO_PRESTAMO",
+] as const;
+export type ConceptoValidacion = (typeof CONCEPTOS_VALIDACION)[number];
+
+/** Totales por mes (fila) y concepto (columna), de un socio o de todos. */
+export interface ValidacionMensual {
+  meses: { nombre: string; orden: number; valores: Partial<Record<ConceptoValidacion, number>> }[];
+}
+
 export interface Matriz {
   meses: { nombre: string; orden: number }[];
   socios: {
@@ -804,6 +820,7 @@ const apiHttp = {
   matrizAhorro: () => get<Matriz>("/api/matriz-ahorro"),
   matrizActividades: () => get<Matriz>("/api/matriz-actividades"),
   matrizRifa: (): Promise<Matriz> => soloNube(),
+  validacionMensual: (_socioId: number | null): Promise<ValidacionMensual> => soloNube(),
   matrizPrestamos: () => get<MatrizPrestamos>("/api/matriz-prestamos"),
   moraIntereses: (detalle = false) =>
     get<MoraReporte>(`/api/mora-intereses${detalle ? "?detalle=true" : ""}`),
