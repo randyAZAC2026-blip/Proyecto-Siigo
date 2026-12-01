@@ -18,6 +18,7 @@ import type {
   Matriz,
   MatrizPrestamos,
   ValidacionMensual,
+  MarcaValidacion,
   MoraReporte,
   MoraAhorroReporte,
   Liquidacion,
@@ -524,7 +525,40 @@ async function validacionMensual(socioId: number | null): Promise<ValidacionMens
     if (!mes) continue;
     mes.valores[t.concepto] = (mes.valores[t.concepto] ?? 0) + Number(t.valor);
   }
-  return { meses: meses.map(({ nombre, orden, valores }) => ({ nombre, orden, valores })) };
+  return { meses: meses.map(({ id, nombre, orden, valores }) => ({ periodo_id: id, nombre, orden, valores })) };
+}
+
+/** Celdas marcadas en rojo en la validación por mes de un socio. */
+async function marcasValidacion(socioId: number): Promise<MarcaValidacion[]> {
+  requireSupabaseEnv();
+  const { data, error } = await supabase
+    .from("validacion_marcas")
+    .select("periodo_id, concepto")
+    .eq("socio_id", socioId);
+  if (error) {
+    if (/validacion_marcas/.test(error.message) && /does not exist|schema cache/i.test(error.message)) {
+      throw new Error("Falta crear la tabla de marcas: corre supabase-validacion-marcas.sql en Supabase.");
+    }
+    throw new Error(error.message);
+  }
+  return (data ?? []) as MarcaValidacion[];
+}
+
+/** Marca (rojo) o desmarca una celda en blanco de la validación por mes. */
+async function marcarValidacion(socioId: number, m: MarcaValidacion, marcar: boolean) {
+  requireSupabaseEnv();
+  const { error } = marcar
+    ? await supabase
+        .from("validacion_marcas")
+        .upsert({ socio_id: socioId, periodo_id: m.periodo_id, concepto: m.concepto }, { ignoreDuplicates: true })
+    : await supabase
+        .from("validacion_marcas")
+        .delete()
+        .eq("socio_id", socioId)
+        .eq("periodo_id", m.periodo_id)
+        .eq("concepto", m.concepto);
+  if (error) throw new Error(error.message);
+  return { ok: true as const };
 }
 
 function armarMatriz(filas: any[]): Matriz {
@@ -1731,6 +1765,8 @@ export const apiSupabase = {
   matrizActividades,
   matrizRifa,
   validacionMensual,
+  marcasValidacion,
+  marcarValidacion,
   matrizPrestamos,
   moraIntereses,
   moraAhorros,

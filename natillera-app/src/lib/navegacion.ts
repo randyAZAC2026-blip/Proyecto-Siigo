@@ -2,7 +2,6 @@ import {
   BarChart3,
   Calculator,
   CheckCircle2,
-  ClipboardCheck,
   LayoutGrid,
   FileText,
   HandCoins,
@@ -26,7 +25,6 @@ export type Vista =
   | "matriz"
   | "matriz-rifa"
   | "matriz-actividades"
-  | "validacion"
   | "control"
   | "mora-ahorros"
   | "prestamos"
@@ -84,7 +82,6 @@ export const GRUPOS_ADMIN: Grupo[] = [
       { key: "matriz", label: "Matriz de ahorros", corto: "Ahorros", Icon: BarChart3 },
       { key: "matriz-rifa", label: "Matriz de rifa polla", corto: "Rifa polla", Icon: Ticket },
       { key: "matriz-actividades", label: "Matriz de actividades", corto: "Actividades", Icon: Sparkles },
-      { key: "validacion", label: "Validación por mes", corto: "Validación", Icon: ClipboardCheck },
       { key: "liquidacion", label: "Liquidación", Icon: Wallet },
       { key: "simulador", label: "Simulador de cierre", Icon: Calculator },
     ],

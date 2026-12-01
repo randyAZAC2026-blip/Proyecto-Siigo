@@ -347,16 +347,27 @@ export interface MatrizPrestamos {
 export const CONCEPTOS_VALIDACION = [
   "AHORRO",
   "RIFA_CHANCE",
-  "INTERESES_PRESTAMO",
   "PRESTAMO",
-  "ACTIVIDADES",
+  "INTERESES_PRESTAMO",
   "ABONO_PRESTAMO",
+  "ACTIVIDADES",
 ] as const;
 export type ConceptoValidacion = (typeof CONCEPTOS_VALIDACION)[number];
 
 /** Totales por mes (fila) y concepto (columna), de un socio o de todos. */
 export interface ValidacionMensual {
-  meses: { nombre: string; orden: number; valores: Partial<Record<ConceptoValidacion, number>> }[];
+  meses: {
+    periodo_id: number;
+    nombre: string;
+    orden: number;
+    valores: Partial<Record<ConceptoValidacion, number>>;
+  }[];
+}
+
+/** Celda en blanco que la administración marcó en rojo (falta ese pago). */
+export interface MarcaValidacion {
+  periodo_id: number;
+  concepto: ConceptoValidacion;
 }
 
 export interface Matriz {
@@ -821,6 +832,9 @@ const apiHttp = {
   matrizActividades: () => get<Matriz>("/api/matriz-actividades"),
   matrizRifa: (): Promise<Matriz> => soloNube(),
   validacionMensual: (_socioId: number | null): Promise<ValidacionMensual> => soloNube(),
+  marcasValidacion: (_socioId: number): Promise<MarcaValidacion[]> => soloNube(),
+  marcarValidacion: (_socioId: number, _marca: MarcaValidacion, _marcar: boolean): Promise<{ ok: true }> =>
+    soloNube(),
   matrizPrestamos: () => get<MatrizPrestamos>("/api/matriz-prestamos"),
   moraIntereses: (detalle = false) =>
     get<MoraReporte>(`/api/mora-intereses${detalle ? "?detalle=true" : ""}`),

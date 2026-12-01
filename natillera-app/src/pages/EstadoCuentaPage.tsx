@@ -20,9 +20,13 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { formatCOP, nombreConcepto } from "@/lib/natillera/format";
-import { api, type Socio } from "@/lib/dashboard/api";
+import { api, CONCEPTOS_VALIDACION, type Socio } from "@/lib/dashboard/api";
 import { useApi } from "@/lib/dashboard/useApi";
 import { InformeLayout } from "@/components/informes/InformeLayout";
+import { ValidacionMesSocio } from "@/components/estado/ValidacionMesSocio";
+import { InteresesPrestamosSocio } from "@/components/estado/InteresesPrestamosSocio";
+import { calcularIntereses } from "@/lib/natillera/interesesPrestamo";
+import { COLUMNAS_VALIDACION, mesLargo } from "@/lib/natillera/validacion";
 
 // Con socioFijo es "Mis ahorros" del socio que entró: sin lista de socios ni selector.
 export function EstadoCuentaPage({ onVolver: _onVolver, socioFijo }: { onVolver?: () => void; socioFijo?: number }) {
@@ -36,6 +40,17 @@ export function EstadoCuentaPage({ onVolver: _onVolver, socioFijo }: { onVolver?
     () => (socioId ? api.socioById(socioId) : Promise.resolve(null as never)),
     [socioId],
   );
+  // Validación por mes y préstamos con intereses: solo para la administración.
+  const conValidacion = !socioFijo && !!socioId;
+  const validacion = useApi(
+    () => (conValidacion ? api.validacionMensual(socioId) : Promise.resolve(null)),
+    [socioId, conValidacion],
+  );
+  const prestamos = useApi(
+    () => (conValidacion ? api.detalladoPrestamos(socioId) : Promise.resolve([])),
+    [socioId, conValidacion],
+  );
+  const tasas = useApi(() => (socioFijo ? Promise.resolve(null) : api.tasasPrestamo()), [socioFijo]);
 
   const sociosFiltrados = useMemo(() => {
     const lista = (socios.data ?? []).filter((s) => s.tipo === "persona");
@@ -70,6 +85,8 @@ export function EstadoCuentaPage({ onVolver: _onVolver, socioFijo }: { onVolver?
       onActualizar={() => {
         socios.reload();
         detalle.reload();
+        validacion.reload();
+        prestamos.reload();
       }}
       detalleImpresion={s ? `Socio: ${s.nombre} · ID #${s.id} · Cuota base ${formatCOP(s.cuota_sostenimiento)}` : undefined}
       excel={
@@ -104,6 +121,67 @@ export function EstadoCuentaPage({ onVolver: _onVolver, socioFijo }: { onVolver?
                 filas: historial.map((t) => [t.fecha_pago, t.periodo, nombreConcepto(t.concepto), t.tipo, firmado(t)]),
                 totales: ["NETO", null, null, null, historial.reduce((n, t) => n + firmado(t), 0)],
               },
+              ...(validacion.data
+                ? [
+                    {
+                      nombre: "Validación por mes",
+                      columnas: [
+                        { titulo: "Mes", tipo: "texto" as const, ancho: 14 },
+                        ...CONCEPTOS_VALIDACION.map((c) => ({
+                          titulo: COLUMNAS_VALIDACION[c],
+                          tipo: "moneda" as const,
+                          ancho: 14,
+                        })),
+                      ],
+                      filas: validacion.data.meses.map((m) => [
+                        mesLargo(m.nombre),
+                        ...CONCEPTOS_VALIDACION.map((c) => m.valores[c] || null),
+                      ]),
+                      totales: [
+                        "TOTAL",
+                        ...CONCEPTOS_VALIDACION.map(
+                          (c) => validacion.data!.meses.reduce((t, m) => t + (m.valores[c] ?? 0), 0) || null,
+                        ),
+                      ],
+                    },
+                  ]
+                : []),
+              ...((prestamos.data ?? []).some((p) => p.monto_prestado > 0)
+                ? [
+                    {
+                      nombre: "Préstamos e intereses",
+                      columnas: [
+                        { titulo: "Préstamo", tipo: "texto" as const, ancho: 10 },
+                        { titulo: "Desembolso", tipo: "fecha" as const },
+                        { titulo: "Monto", tipo: "moneda" as const },
+                        { titulo: "Tasa %", tipo: "texto" as const, ancho: 8 },
+                        { titulo: "Corte", tipo: "fecha" as const },
+                        { titulo: "Meses", tipo: "texto" as const, ancho: 8 },
+                        { titulo: "Debió pagar", tipo: "moneda" as const },
+                        { titulo: "Pagó", tipo: "moneda" as const },
+                        { titulo: "Debe intereses", tipo: "moneda" as const },
+                        { titulo: "Saldo capital", tipo: "moneda" as const },
+                      ],
+                      filas: (prestamos.data ?? [])
+                        .filter((p) => p.monto_prestado > 0)
+                        .map((p) => {
+                          const c = calcularIntereses(p, { tasaPorDefecto: tasas.data?.socios ?? null });
+                          return [
+                            `#${p.prestamo_id}`,
+                            p.fecha_desembolso,
+                            p.monto_prestado,
+                            String(+(c.tasa * 100).toFixed(2)),
+                            c.hasta,
+                            String(c.meses),
+                            c.debioPagar,
+                            c.pagado,
+                            c.diferencia,
+                            c.saldoCapital,
+                          ];
+                        }),
+                    },
+                  ]
+                : []),
             ]
           : undefined
       }
@@ -165,6 +243,16 @@ export function EstadoCuentaPage({ onVolver: _onVolver, socioFijo }: { onVolver?
           {detalle.data && (
             <>
               <SaldoResumen socio={detalle.data.socio} />
+              {conValidacion && validacion.data && socioId && (
+                <ValidacionMesSocio socioId={socioId} datos={validacion.data} editable />
+              )}
+              {conValidacion && (
+                <InteresesPrestamosSocio
+                  key={socioId}
+                  prestamos={prestamos.data ?? []}
+                  tasaPorDefecto={tasas.data?.socios ?? null}
+                />
+              )}
               <ConceptoFiltros
                 actual={filtroConcepto}
                 onChange={setFiltroConcepto}
