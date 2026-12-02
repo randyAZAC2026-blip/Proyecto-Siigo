@@ -1376,7 +1376,7 @@ async function crearDesglose(d: DesglosePago): Promise<ResultadoDesglose> {
         l.transaccion_id != null
           ? { transaccion_id: l.transaccion_id, valor: l.valor }
           : {
-              socio_id: d.socio_id,
+              socio_id: l.socio_id ?? d.socio_id,
               concepto: l.concepto,
               valor: l.valor,
               periodo_id: l.periodo_id ?? d.periodo_id ?? null,
@@ -1389,15 +1389,16 @@ async function crearDesglose(d: DesglosePago): Promise<ResultadoDesglose> {
       ids: r.creadas.map((c) => c.id),
       extracto_id: d.extracto_id,
       total: r.creadas.reduce((s, c) => s + c.valor, 0),
-      creadas: r.creadas.map((c) => ({ id: c.id, concepto: c.concepto, valor: c.valor })),
+      creadas: r.creadas.map((c) => ({ id: c.id, concepto: c.concepto, valor: c.valor, socio_id: c.socio_id })),
     };
   }
   const ids: number[] = [];
-  const creadas: { id: number; concepto: string; valor: number }[] = [];
+  const creadas: { id: number; concepto: string; valor: number; socio_id: number }[] = [];
   let total = 0;
   for (const linea of d.lineas) {
+    const socio = linea.socio_id ?? d.socio_id;
     const res = await crearTransaccion({
-      socio_id: d.socio_id,
+      socio_id: socio,
       concepto: linea.concepto,
       valor: linea.valor,
       fecha_pago: d.fecha_pago,
@@ -1405,7 +1406,7 @@ async function crearDesglose(d: DesglosePago): Promise<ResultadoDesglose> {
       notas: linea.notas ?? d.notas,
     });
     ids.push(res.id);
-    creadas.push({ id: res.id, concepto: linea.concepto, valor: linea.valor });
+    creadas.push({ id: res.id, concepto: linea.concepto, valor: linea.valor, socio_id: socio });
     total += linea.valor;
   }
   return { ids, extracto_id: null, total, creadas };

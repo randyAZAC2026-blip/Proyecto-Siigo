@@ -36,12 +36,15 @@ export function actividadPorDefecto(
 
 /** Selector "¿A qué corresponde?" debajo de una línea de Rifa chance o Actividades. */
 export function ActividadDeLinea({
+  idSelector,
   concepto,
   opciones,
   valor,
   mes,
   onCambio,
 }: {
+  /** Id único del selector (puede haber varias líneas del mismo concepto). */
+  idSelector: string;
   concepto: ConceptoConActividad;
   opciones: ActividadResumen[];
   /** Id de la actividad, o "" para "Sin actividad". */
@@ -52,11 +55,11 @@ export function ActividadDeLinea({
 }) {
   return (
     <div className="ml-1 flex flex-wrap items-center gap-2 text-xs text-[var(--color-muted)]">
-      <label htmlFor={`act-${concepto}`}>
+      <label htmlFor={idSelector}>
         ¿A qué {concepto === "RIFA_CHANCE" ? "rifa polla" : "actividad"} corresponde?
       </label>
       <select
-        id={`act-${concepto}`}
+        id={idSelector}
         value={valor}
         onChange={(e) => onCambio(e.target.value)}
         className="h-7 min-w-[14rem] rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] px-2 text-xs text-[var(--color-text)]"
@@ -75,24 +78,24 @@ export function ActividadDeLinea({
 
 /**
  * Después de guardar el desglose: crea la boleta de cada aporte en la rifa
- * polla o actividad elegida. Devuelve las que no se pudieron crear (el pago ya
- * quedó guardado; se agregan a mano desde Actividades).
+ * polla o actividad elegida, a nombre del socio de ese aporte (un mismo pago
+ * puede ser de varios socios). Devuelve las que no se pudieron crear (el pago
+ * ya quedó guardado; se agregan a mano desde Actividades).
  */
 export async function vincularAportes(
-  creadas: { id: number; concepto: string; valor: number }[],
-  actividadElegida: (concepto: string) => string,
+  creadas: { id: number; concepto: string; valor: number; socio_id: number }[],
+  actividadElegida: (c: { concepto: string; socio_id: number }) => string,
   opcionesDe: (concepto: string) => ActividadResumen[],
-  socioId: number,
   fecha: string | null,
 ): Promise<string[]> {
   const faltaron: string[] = [];
   for (const c of creadas) {
-    const actId = actividadElegida(c.concepto);
+    const actId = actividadElegida(c);
     if (!actId) continue;
     try {
       await api.vincularAporteActividad({
         actividad_id: Number(actId),
-        socio_id: socioId,
+        socio_id: c.socio_id,
         transaccion_id: c.id,
         valor: c.valor,
         fecha,

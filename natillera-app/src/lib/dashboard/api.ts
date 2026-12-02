@@ -687,6 +687,8 @@ export interface LineaDesglose {
   transaccion_id?: number;
   /** Periodo propio de la línea (el de su rifa polla o actividad); si no, el del desglose. */
   periodo_id?: number | null;
+  /** Socio de la línea cuando el pago es de varios socios; si no, el del desglose. */
+  socio_id?: number;
 }
 
 /** Pago del socio ya registrado que no está unido a ningún movimiento del banco. */
@@ -769,7 +771,7 @@ export interface ResultadoDesglose {
   extracto_id: number | null;
   total: number;
   /** Solo modo Supabase. */
-  creadas?: { id: number; concepto: string; valor: number }[];
+  creadas?: { id: number; concepto: string; valor: number; socio_id: number }[];
 }
 
 /** Aporte (Rifa chance o Actividades) que se une como boleta pagada a una actividad. */

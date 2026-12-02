@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { CircleCheck, AlertCircle, Search, Plus, X } from "lucide-react";
+import { CircleCheck, AlertCircle, Search, Plus } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -17,8 +17,8 @@ import { api, USA_SUPABASE, type Socio, type Periodo } from "@/lib/dashboard/api
 import { useApi } from "@/lib/dashboard/useApi";
 import { ModoSalida, PremioDesdeBanco } from "@/components/actividades/PremioDesdeBanco";
 import { PagosSinBanco } from "@/components/dashboard/PagosSinBanco";
+import { LineaDesgloseFila, type LineaPago } from "@/components/dashboard/LineaDesgloseFila";
 import {
-  ActividadDeLinea,
   actividadPorDefecto,
   actividadesDelConcepto,
   esConceptoConActividad,
@@ -55,13 +55,7 @@ export interface PagoPreset {
 const sentidoDe = (concepto: string): "ingreso" | "egreso" =>
   concepto === "PRESTAMO" ? "egreso" : "ingreso";
 
-interface Linea {
-  id: number;
-  concepto: string;
-  valor: string;
-  /** Pago ya registrado sin banco que se une a este movimiento (no se crea otro). */
-  transaccionId?: number;
-}
+type Linea = LineaPago;
 
 interface Props {
   open: boolean;
@@ -88,8 +82,10 @@ export function RegistrarPagoModal({ open, onClose, onGuardado, preset, titulo }
   const [ok, setOk] = useState<string | null>(null);
   // Salida del banco: desglose normal o pago de un premio de rifa polla / actividad.
   const [modo, setModo] = useState<"desglose" | "premio">("desglose");
-  // Rifa polla / actividad elegida a mano para cada concepto (si no, la propuesta).
-  const [actividadDe, setActividadDe] = useState<Record<string, string>>({});
+  // Rifa polla / actividad elegida a mano para cada línea (si no, la propuesta).
+  const [actividadDe, setActividadDe] = useState<Record<number, string>>({});
+  // El pago incluye a otros socios (p. ej. la mamá paga por el hijo): cada línea dice de quién es.
+  const [variosSocios, setVariosSocios] = useState(false);
 
   // Desde un movimiento del banco el pago SE DESGLOSA antes de registrarse:
   // no se supone ningún concepto. Una salida arranca con el préstamo entregado.
@@ -121,6 +117,7 @@ export function RegistrarPagoModal({ open, onClose, onGuardado, preset, titulo }
     setOk(null);
     setModo("desglose");
     setActividadDe({});
+    setVariosSocios(false);
     setPeriodoId(preset.periodo_id ? String(preset.periodo_id) : "");
     if (preset.lineas && preset.lineas.length > 0) {
       setLineas(preset.lineas.map((l) => ({ id: idSeq++, concepto: l.concepto, valor: String(l.valor) })));
@@ -174,6 +171,12 @@ export function RegistrarPagoModal({ open, onClose, onGuardado, preset, titulo }
   const hayEnSentido = lineas.some((l) => l.concepto && sentidoDe(l.concepto) === direccion && parseCOP(l.valor) > 0);
   const restante = totalObjetivo - totalAsignado;
 
+  // Socio de cada línea: el suyo, o el principal (el que paga).
+  const socioDe = (l: Linea) => (variosSocios && l.socioId) || socioId;
+  const claveDe = (l: Linea) => `${l.concepto}|${socioDe(l)}`;
+  // Los atajos agregan para el socio de la última línea (si el pago es de varios).
+  const socioAtajo = variosSocios ? (lineas[lineas.length - 1]?.socioId ?? "") : "";
+
   function addLinea(conceptoInicial = "", valorInicial = "") {
     setLineas((prev) => {
       // Si hay una línea vacía sin concepto, se reutiliza en vez de agregar otra.
@@ -181,18 +184,26 @@ export function RegistrarPagoModal({ open, onClose, onGuardado, preset, titulo }
       if (vacia && conceptoInicial) {
         return prev.map((l) => (l.id === vacia.id ? { ...l, concepto: conceptoInicial } : l));
       }
-      return [...prev, { id: idSeq++, concepto: conceptoInicial, valor: valorInicial }];
+      return [...prev, { id: idSeq++, concepto: conceptoInicial, valor: valorInicial, socioId: socioAtajo }];
     });
   }
 
-  const usados = new Set(lineas.map((l) => l.concepto).filter(Boolean));
-  const repetido = lineas.map((l) => l.concepto).find((c, i, arr) => c && arr.indexOf(c) !== i);
+  const nombreSocio = (id: string) => (socios.data ?? []).find((s) => String(s.id) === id)?.nombre ?? `#${id}`;
+  // Un concepto se puede repetir si es de otro socio; no el mismo concepto del mismo socio.
+  const repetida = lineas.find((l, i) => l.concepto && lineas.findIndex((o) => claveDe(o) === claveDe(l)) !== i);
+  const usadosDe = (l: Linea) =>
+    new Set(lineas.filter((o) => o.id !== l.id && o.concepto && socioDe(o) === socioDe(l)).map((o) => o.concepto));
+  const usadosAtajo = new Set(
+    lineas.filter((l) => l.concepto && socioDe(l) === ((variosSocios && socioAtajo) || socioId)).map((l) => l.concepto),
+  );
   const sinConcepto = lineas.some((l) => !l.concepto && parseCOP(l.valor) > 0);
   const sinValor = lineas.some((l) => l.concepto && parseCOP(l.valor) === 0);
   // Desde el banco, el desglose debe cuadrar exacto con el movimiento.
   const faltaCuadrar = desdeExtracto && totalObjetivo > 0 && totalAsignado !== totalObjetivo;
-  const motivoBloqueo = repetido
-    ? `${CONCEPTOS.find((c) => c.key === repetido)?.label ?? repetido} está repetido: déjalo en una sola línea.`
+  const motivoBloqueo = repetida
+    ? `${CONCEPTOS.find((c) => c.key === repetida.concepto)?.label ?? repetida.concepto}${
+        variosSocios ? ` de ${nombreSocio(socioDe(repetida))}` : ""
+      } está repetido: déjalo en una sola línea.`
     : sinConcepto
       ? "Elige el concepto de cada valor."
       : sinValor
@@ -232,18 +243,25 @@ export function RegistrarPagoModal({ open, onClose, onGuardado, preset, titulo }
   const periodoSel = listaPeriodos.find((p) => String(p.id) === periodoId);
   const opcionesDe = (concepto: string) =>
     esConceptoConActividad(concepto) ? actividadesDelConcepto(concepto, actividadesQ.data ?? []) : [];
-  const actividadElegida = (concepto: string): string => {
-    if (!esConceptoConActividad(concepto)) return "";
-    if (concepto in actividadDe) return actividadDe[concepto];
-    const d = actividadPorDefecto(concepto, opcionesDe(concepto), periodoSel, listaPeriodos);
+  const actividadElegida = (l: Linea): string => {
+    if (!esConceptoConActividad(l.concepto)) return "";
+    if (l.id in actividadDe) return actividadDe[l.id];
+    const d = actividadPorDefecto(l.concepto, opcionesDe(l.concepto), periodoSel, listaPeriodos);
     return d ? String(d.id) : "";
   };
   // El pago de una rifa polla o actividad queda en el mes de la actividad, no en el del pago.
-  const periodoDeLinea = (concepto: string) => {
-    const actId = conActividades ? actividadElegida(concepto) : "";
+  const periodoDeLinea = (l: Linea) => {
+    const actId = conActividades ? actividadElegida(l) : "";
     if (!actId) return undefined;
-    return periodoDeActividad(opcionesDe(concepto).find((a) => String(a.id) === actId), listaPeriodos);
+    return periodoDeActividad(opcionesDe(l.concepto).find((a) => String(a.id) === actId), listaPeriodos);
   };
+  // Cuánto va para cada socio (solo se muestra si el pago es de varios).
+  const porSocio = [...new Set(lineas.filter((l) => l.concepto).map(socioDe))]
+    .filter(Boolean)
+    .map((id) => ({
+      id,
+      total: lineas.filter((l) => l.concepto && socioDe(l) === id).reduce((t, l) => t + signo(l.concepto) * parseCOP(l.valor), 0),
+    }));
 
   async function guardar(e: React.FormEvent) {
     e.preventDefault();
@@ -256,7 +274,8 @@ export function RegistrarPagoModal({ open, onClose, onGuardado, preset, titulo }
         concepto: l.concepto,
         valor: parseCOP(l.valor),
         transaccion_id: l.transaccionId,
-        periodo_id: l.transaccionId == null ? periodoDeLinea(l.concepto)?.id : undefined,
+        periodo_id: l.transaccionId == null ? periodoDeLinea(l)?.id : undefined,
+        socio_id: Number(socioDe(l)),
       }))
       .filter((l) => l.concepto && l.valor > 0);
     if (preparadas.length === 0)
@@ -282,8 +301,19 @@ export function RegistrarPagoModal({ open, onClose, onGuardado, preset, titulo }
         lineas: preparadas,
       });
       // Cada aporte de Rifa chance o Actividades queda como boleta en su actividad del mes.
+      // La actividad de cada aporte es la de su línea (concepto + socio no se repiten).
+      const lineaDe = (c: { concepto: string; socio_id: number }) =>
+        lineas.find((l) => l.transaccionId == null && l.concepto === c.concepto && Number(socioDe(l)) === c.socio_id);
       const faltaron = conActividades
-        ? await vincularAportes(res.creadas ?? [], actividadElegida, opcionesDe, Number(socioId), fecha || null)
+        ? await vincularAportes(
+            res.creadas ?? [],
+            (c) => {
+              const l = lineaDe(c);
+              return l ? actividadElegida(l) : "";
+            },
+            opcionesDe,
+            fecha || null,
+          )
         : [];
       setOk(
         `Guardado ${res.ids.length} concepto${res.ids.length > 1 ? "s" : ""} · Total ${formatCOP(res.total)}`,
@@ -470,89 +500,72 @@ export function RegistrarPagoModal({ open, onClose, onGuardado, preset, titulo }
               )}
             </div>
 
+            {!esEgreso && socioId && (
+              <label className="flex items-center gap-2 text-xs text-[var(--color-text)]">
+                <input
+                  type="checkbox"
+                  checked={variosSocios}
+                  onChange={(e) => setVariosSocios(e.target.checked)}
+                  className="size-4 accent-[var(--color-primary)]"
+                />
+                Incluye a otros socios (p. ej. la mamá paga por el hijo): cada valor dice de quién es.
+              </label>
+            )}
+
             <div className="space-y-2">
               {lineas.map((l) => (
-                <div key={l.id} className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <select
-                    aria-label="Concepto"
-                    className={`flex-1 rounded-md border bg-[var(--color-surface)] px-2 py-1.5 text-sm ${
-                      !l.concepto || l.concepto === repetido
-                        ? "border-[var(--color-warning)]"
-                        : "border-[var(--color-border)]"
-                    }`}
-                    value={l.concepto}
-                    disabled={l.transaccionId != null}
-                    onChange={(e) => updateLinea(l.id, { concepto: e.target.value })}
-                  >
-                    <option value="">— Elige el concepto —</option>
-                    {conceptosValidos.map((c) => (
-                      <option key={c.key} value={c.key} disabled={c.key !== l.concepto && usados.has(c.key)}>
-                        {c.label}
-                      </option>
-                    ))}
-                  </select>
-                  {/* Concepto en sentido contrario al movimiento: resta del neto. */}
-                  {signo(l.concepto) < 0 && (
-                    <span
-                      className="shrink-0 rounded-full bg-[var(--color-warning)]/15 px-2 py-0.5 text-[10px] font-medium text-[#8a5d00]"
-                      title={esEgreso ? "Se le descontó al socio: resta de lo que salió" : "Sale de la natillera: resta de lo que entró"}
-                    >
-                      − descuenta
-                    </span>
-                  )}
-                  <Input
-                    inputMode="numeric"
-                    value={l.valor}
-                    readOnly={l.transaccionId != null}
-                    onChange={(e) => updateLinea(l.id, { valor: e.target.value })}
-                    placeholder="Valor"
-                    className="w-32 tabular-nums"
-                  />
-                  {l.transaccionId != null && (
-                    <span className="shrink-0 rounded-full bg-[var(--color-primary)]/10 px-2 py-0.5 text-[10px] font-medium text-[var(--color-primary)]">
-                      ya registrado
-                    </span>
-                  )}
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => removeLinea(l.id)}
-                    disabled={lineas.length === 1}
-                    className="h-8 w-8 p-0 text-[var(--color-destructive)]"
-                  >
-                    <X className="size-4" />
-                  </Button>
-                </div>
-                {conActividades && l.transaccionId == null && esConceptoConActividad(l.concepto) && (
-                  <ActividadDeLinea
-                    concepto={l.concepto}
-                    opciones={opcionesDe(l.concepto)}
-                    valor={actividadElegida(l.concepto)}
-                    mes={periodoDeLinea(l.concepto)?.nombre}
-                    onCambio={(id) => setActividadDe((prev) => ({ ...prev, [l.concepto]: id }))}
-                  />
-                )}
-                </div>
+                <LineaDesgloseFila
+                  key={l.id}
+                  linea={l}
+                  conceptos={conceptosValidos}
+                  usadosMismoSocio={usadosDe(l)}
+                  repetida={!!repetida && claveDe(l) === claveDe(repetida)}
+                  descuenta={signo(l.concepto) < 0}
+                  esEgreso={esEgreso}
+                  variosSocios={variosSocios}
+                  socios={sociosFiltrados.filter((s) => String(s.id) !== socioId)}
+                  nombrePrincipal={socioSel?.nombre ?? "Socio elegido"}
+                  quitarDeshabilitado={lineas.length === 1}
+                  actividad={
+                    conActividades && l.transaccionId == null
+                      ? {
+                          opciones: opcionesDe(l.concepto),
+                          valor: actividadElegida(l),
+                          mes: periodoDeLinea(l)?.nombre,
+                          onCambio: (id) => setActividadDe((prev) => ({ ...prev, [l.id]: id })),
+                        }
+                      : undefined
+                  }
+                  onCambio={(patch) => updateLinea(l.id, patch)}
+                  onQuitar={() => removeLinea(l.id)}
+                />
               ))}
               {/* Atajos: agregan una línea con el concepto ya elegido. */}
-              {(
-                <div className="flex flex-wrap gap-1.5">
-                  {conceptosValidos
-                    .filter((c) => !usados.has(c.key))
-                    .map((c) => (
-                      <button
-                        key={c.key}
-                        type="button"
-                        onClick={() => addLinea(c.key)}
-                        className="inline-flex items-center gap-1 rounded-full border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 py-1 text-[11px] text-[var(--color-text)] hover:border-[var(--color-primary)]/60 hover:text-[var(--color-primary)]"
-                      >
-                        <Plus className="size-3" aria-hidden />
-                        {c.label}
-                      </button>
-                    ))}
-                </div>
+              <div className="flex flex-wrap gap-1.5">
+                {conceptosValidos
+                  .filter((c) => !usadosAtajo.has(c.key))
+                  .map((c) => (
+                    <button
+                      key={c.key}
+                      type="button"
+                      onClick={() => addLinea(c.key)}
+                      className="inline-flex items-center gap-1 rounded-full border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 py-1 text-[11px] text-[var(--color-text)] hover:border-[var(--color-primary)]/60 hover:text-[var(--color-primary)]"
+                    >
+                      <Plus className="size-3" aria-hidden />
+                      {c.label}
+                    </button>
+                  ))}
+              </div>
+              {variosSocios && porSocio.length > 1 && (
+                <p className="text-[11px] text-[var(--color-muted)]" aria-label="Por socio">
+                  Por socio:{" "}
+                  {porSocio.map((p, i) => (
+                    <span key={p.id} className="tabular-nums">
+                      {i > 0 && " · "}
+                      <span className="font-medium text-[var(--color-text)]">{nombreSocio(p.id)}</span> {formatCOP(p.total)}
+                    </span>
+                  ))}
+                </p>
               )}
             </div>
           </div>
