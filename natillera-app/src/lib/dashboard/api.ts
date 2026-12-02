@@ -377,6 +377,21 @@ export interface HistorialRegistrado {
   banco: number;
 }
 
+/** Pagos de ahorro de un socio: lo que se borra al retirarlo. */
+export interface AhorroSocio {
+  pagos: number;
+  valor: number;
+  /** Pagos unidos a un movimiento del banco (ese movimiento vuelve a pendiente). */
+  conBanco: number;
+}
+
+/** Resultado de retirar a un socio. */
+export interface ResultadoRetiro {
+  pagos_borrados: number;
+  valor_borrado: number;
+  extractos_pendientes: number[];
+}
+
 /** Celda en blanco que la administración marcó en rojo (falta ese pago). */
 export interface MarcaValidacion {
   periodo_id: number;
@@ -848,6 +863,8 @@ const apiHttp = {
   marcasValidacion: (_socioId: number): Promise<MarcaValidacion[]> => soloNube(),
   historialRegistrado: (_socioId: number): Promise<HistorialRegistrado> => soloNube(),
   eliminarSocio: (_socioId: number): Promise<{ ok: true }> => soloNube(),
+  ahorroDeSocio: (_socioId: number): Promise<AhorroSocio> => soloNube(),
+  retirarSocio: (_socioId: number): Promise<ResultadoRetiro> => soloNube(),
   cambiarEstadoSocio: (_socioId: number, _estado: "activo" | "inactivo"): Promise<{ ok: true }> => soloNube(),
   marcarValidacion: (_socioId: number, _marca: MarcaValidacion, _marcar: boolean): Promise<{ ok: true }> =>
     soloNube(),

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AlertCircle, Trash2, UserMinus, UserCheck } from "lucide-react";
+import { AlertCircle, CircleCheck, Trash2, UserMinus, UserCheck } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -9,14 +9,15 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { api, type HistorialRegistrado, type Socio } from "@/lib/dashboard/api";
+import { api, type AhorroSocio, type HistorialRegistrado, type Socio } from "@/lib/dashboard/api";
 import { formatCOP } from "@/lib/natillera/format";
 
 /**
- * Quitar un socio que ya no va. Si no tiene nada registrado se borra de la
- * base. Si tiene pagos, préstamos o boletas, borrarlo haría desaparecer esa
- * plata de los totales y del banco: en ese caso solo se puede retirar (queda
- * oculto de las listas y conserva su historial) o reactivar.
+ * Quitar un socio que ya no va.
+ *  · Sin nada registrado: se borra de la base.
+ *  · Con historial: se retira. Al retirarlo se borran sus pagos de ahorro (su
+ *    ahorro queda en $0); rifa, actividades, intereses y préstamos se
+ *    conservan. Un retirado al que aún le quede ahorro se puede poner en cero.
  */
 export function QuitarSocioModal({
   socio,
@@ -28,17 +29,24 @@ export function QuitarSocioModal({
   onHecho: () => void;
 }) {
   const [historial, setHistorial] = useState<HistorialRegistrado | null>(null);
+  const [ahorro, setAhorro] = useState<AhorroSocio | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [hecho, setHecho] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
 
   useEffect(() => {
     setHistorial(null);
+    setAhorro(null);
     setError(null);
+    setHecho(null);
     if (!socio) return;
     let vigente = true;
-    api
-      .historialRegistrado(socio.id)
-      .then((h) => vigente && setHistorial(h))
+    Promise.all([api.historialRegistrado(socio.id), api.ahorroDeSocio(socio.id)])
+      .then(([h, a]) => {
+        if (!vigente) return;
+        setHistorial(h);
+        setAhorro(a);
+      })
       .catch((e: unknown) => vigente && setError(e instanceof Error ? e.message : String(e)));
     return () => {
       vigente = false;
@@ -55,21 +63,47 @@ export function QuitarSocioModal({
         historial.referidos && `${historial.referidos} referidos a su cargo`,
       ].filter((x): x is string => !!x)
     : [];
-  const sePuedeBorrar = !!historial && tiene.length === 0;
+  const listo = !!historial && !!ahorro;
+  const sePuedeBorrar = listo && tiene.length === 0;
   const retirado = socio.estado === "inactivo";
+  const conAhorro = (ahorro?.pagos ?? 0) > 0;
 
-  async function ejecutar(accion: () => Promise<unknown>) {
+  async function ejecutar(accion: () => Promise<string>) {
     setEnviando(true);
     setError(null);
     try {
-      await accion();
+      setHecho(await accion());
       onHecho();
-      onClose();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       setEnviando(false);
     }
+  }
+
+  const avisoAhorro = ahorro && conAhorro && (
+    <p className="rounded-md border border-[var(--color-destructive)]/40 bg-[var(--color-destructive)]/5 p-2">
+      Se borran sus <span className="font-semibold">{ahorro.pagos} pagos de ahorro ({formatCOP(ahorro.valor)})</span>:
+      su ahorro queda en $0.
+      {ahorro.conBanco > 0 &&
+        ` ${ahorro.conBanco} de esos pagos estaban unidos al banco: esos movimientos vuelven a quedar pendientes (o parciales) en Banco.`}{" "}
+      Rifa, actividades, intereses y préstamos se conservan. No se puede deshacer.
+    </p>
+  );
+
+  function retirar() {
+    const texto = retirado
+      ? `¿Poner en cero el ahorro de ${socio!.nombre}? Se borran ${ahorro!.pagos} pagos (${formatCOP(ahorro!.valor)}).`
+      : `¿Retirar a ${socio!.nombre}?${conAhorro ? ` Se borran ${ahorro!.pagos} pagos de ahorro (${formatCOP(ahorro!.valor)}).` : ""}`;
+    if (!confirm(texto)) return;
+    void ejecutar(async () => {
+      const r = await api.retirarSocio(socio!.id);
+      const pendientes = r.extractos_pendientes.length;
+      return (
+        `${retirado ? "Ahorro puesto en cero" : "Socio retirado"}: se borraron ${r.pagos_borrados} pagos de ahorro (${formatCOP(r.valor_borrado)}).` +
+        (pendientes > 0 ? ` ${pendientes} movimientos del banco quedaron pendientes por conciliar.` : "")
+      );
+    });
   }
 
   return (
@@ -78,35 +112,59 @@ export function QuitarSocioModal({
         <DialogHeader>
           <DialogTitle>Quitar a {socio.nombre}</DialogTitle>
           <DialogDescription>
-            #{socio.id} · aportado {formatCOP(socio.total_aportado)}
+            #{socio.id} · ahorro {formatCOP(socio.ahorro)} · aportado {formatCOP(socio.total_aportado)}
             {socio.saldo_prestamos > 0 && ` · debe ${formatCOP(socio.saldo_prestamos)}`}
             {retirado && " · retirado"}
           </DialogDescription>
         </DialogHeader>
 
-        {!historial && !error && <p className="text-sm text-[var(--color-muted)]">Revisando lo que tiene registrado…</p>}
-
-        {sePuedeBorrar && (
-          <p className="text-sm">
-            No tiene pagos, préstamos ni boletas: se puede <span className="font-semibold">borrar del todo</span>.
-            {historial!.banco > 0 &&
-              ` Sus ${historial!.banco} movimientos del banco quedan sin socio asignado (no se borran).`}{" "}
-            Esto no se puede deshacer.
+        {hecho ? (
+          <p className="flex items-start gap-2 text-sm text-[var(--color-success)]">
+            <CircleCheck className="mt-0.5 size-4 shrink-0" aria-hidden />
+            {hecho}
           </p>
-        )}
+        ) : (
+          <>
+            {!listo && !error && (
+              <p className="text-sm text-[var(--color-muted)]">Revisando lo que tiene registrado…</p>
+            )}
 
-        {historial && !sePuedeBorrar && (
-          <div className="space-y-2 text-sm">
-            <p>
-              <span className="font-semibold">No se puede borrar:</span> tiene {tiene.join(", ")}. Borrarlo haría
-              desaparecer esa plata de los totales, las matrices y el banco.
-            </p>
-            <p className="text-[var(--color-muted)]">
-              {retirado
-                ? "Ya está retirado: no aparece al registrar pagos ni en el estado de cuenta. Puedes reactivarlo."
-                : "Puedes retirarlo: deja de aparecer al registrar pagos y en el estado de cuenta, y su historial y lo que pagó se conservan."}
-            </p>
-          </div>
+            {sePuedeBorrar && (
+              <p className="text-sm">
+                No tiene pagos, préstamos ni boletas: se puede <span className="font-semibold">borrar del todo</span>.
+                {historial!.banco > 0 &&
+                  ` Sus ${historial!.banco} movimientos del banco quedan sin socio asignado (no se borran).`}{" "}
+                Esto no se puede deshacer.
+              </p>
+            )}
+
+            {listo && !sePuedeBorrar && (
+              <div className="space-y-2 text-sm">
+                <p>
+                  <span className="font-semibold">No se puede borrar del todo:</span> tiene {tiene.join(", ")}.
+                </p>
+                {retirado ? (
+                  conAhorro ? (
+                    <>
+                      <p className="text-[var(--color-muted)]">Ya está retirado, pero todavía le queda ahorro.</p>
+                      {avisoAhorro}
+                    </>
+                  ) : (
+                    <p className="text-[var(--color-muted)]">
+                      Ya está retirado y su ahorro está en $0. Puedes reactivarlo (el ahorro borrado no vuelve).
+                    </p>
+                  )
+                ) : (
+                  <>
+                    <p className="text-[var(--color-muted)]">
+                      Al retirarlo deja de aparecer al registrar pagos y en el estado de cuenta.
+                    </p>
+                    {avisoAhorro}
+                  </>
+                )}
+              </div>
+            )}
+          </>
         )}
 
         {error && (
@@ -118,25 +176,41 @@ export function QuitarSocioModal({
 
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={enviando}>
-            Cancelar
+            {hecho ? "Cerrar" : "Cancelar"}
           </Button>
-          {sePuedeBorrar && (
+          {!hecho && sePuedeBorrar && (
             <Button
               variant="destructive"
               disabled={enviando}
-              onClick={() => ejecutar(() => api.eliminarSocio(socio.id))}
+              onClick={() =>
+                ejecutar(async () => {
+                  await api.eliminarSocio(socio.id);
+                  return "Socio borrado.";
+                })
+              }
             >
               <Trash2 />
               Borrar socio
             </Button>
           )}
-          {historial && !sePuedeBorrar && (
+          {!hecho && listo && !sePuedeBorrar && (!retirado || conAhorro) && (
+            <Button variant="destructive" disabled={enviando} onClick={retirar}>
+              <UserMinus />
+              {retirado ? "Poner ahorro en cero" : "Retirar"}
+            </Button>
+          )}
+          {!hecho && listo && !sePuedeBorrar && retirado && !conAhorro && (
             <Button
               disabled={enviando}
-              onClick={() => ejecutar(() => api.cambiarEstadoSocio(socio.id, retirado ? "activo" : "inactivo"))}
+              onClick={() =>
+                ejecutar(async () => {
+                  await api.cambiarEstadoSocio(socio.id, "activo");
+                  return "Socio reactivado.";
+                })
+              }
             >
-              {retirado ? <UserCheck /> : <UserMinus />}
-              {retirado ? "Reactivar" : "Retirar"}
+              <UserCheck />
+              Reactivar
             </Button>
           )}
         </DialogFooter>

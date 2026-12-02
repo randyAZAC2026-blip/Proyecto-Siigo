@@ -20,6 +20,8 @@ import type {
   ValidacionMensual,
   MarcaValidacion,
   HistorialRegistrado,
+  AhorroSocio,
+  ResultadoRetiro,
   MoraReporte,
   MoraAhorroReporte,
   Liquidacion,
@@ -580,6 +582,35 @@ async function eliminarSocio(socioId: number) {
     throw new Error(error.message);
   }
   return { ok: true as const };
+}
+
+/** Pagos de ahorro del socio (cuántos, cuánto y cuántos unidos al banco). */
+async function ahorroDeSocio(socioId: number): Promise<AhorroSocio> {
+  requireSupabaseEnv();
+  const filas = await q<{ valor: number; conciliaciones: { id: number }[] | null }[]>(
+    supabase.from("transacciones").select("valor, conciliaciones(id)").eq("socio_id", socioId).eq("concepto", "AHORRO"),
+  );
+  return {
+    pagos: filas.length,
+    valor: filas.reduce((t, f) => t + Number(f.valor), 0),
+    conBanco: filas.filter((f) => (f.conciliaciones ?? []).length > 0).length,
+  };
+}
+
+/**
+ * Retira al socio: borra sus pagos de ahorro (queda en $0, con constancia en
+ * el historial) y lo deja inactivo. Lo hace la base en una sola operación.
+ */
+async function retirarSocio(socioId: number): Promise<ResultadoRetiro> {
+  requireSupabaseEnv();
+  const { data, error } = await supabase.rpc("natillera_retirar_socio", { p_socio_id: socioId });
+  if (error) {
+    if (/natillera_retirar_socio/.test(error.message) && /does not exist|schema cache|could not find/i.test(error.message)) {
+      throw new Error("Falta crear la función de retiro: corre supabase-retirar-socio.sql en Supabase.");
+    }
+    throw new Error(error.message);
+  }
+  return data as ResultadoRetiro;
 }
 
 /** Retira (inactivo) o reactiva a un socio; su historial no se toca. */
@@ -1830,6 +1861,8 @@ export const apiSupabase = {
   marcasValidacion,
   historialRegistrado,
   eliminarSocio,
+  ahorroDeSocio,
+  retirarSocio,
   cambiarEstadoSocio,
   marcarValidacion,
   matrizPrestamos,
