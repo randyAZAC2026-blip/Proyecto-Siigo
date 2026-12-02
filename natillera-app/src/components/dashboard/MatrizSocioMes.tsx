@@ -11,7 +11,7 @@ import { formatCOP } from "@/lib/natillera/format";
 import type { Matriz } from "@/lib/dashboard/api";
 
 /** Tabla socio × mes de un concepto (ahorro, rifa polla, actividades) con totales. */
-export function MatrizSocioMes({ matriz }: { matriz: Matriz }) {
+export function MatrizSocioMes({ matriz, titulo = "Socio por mes" }: { matriz: Matriz; titulo?: string }) {
   const cortaMes = (n: string) => n.charAt(0) + n.slice(1, 3).toLowerCase();
   const socios = matriz.socios.filter((s) => s.total > 0);
   const totalMes = (mes: string) => socios.reduce((t, s) => t + (s.celdas[mes] || 0), 0);
@@ -20,9 +20,9 @@ export function MatrizSocioMes({ matriz }: { matriz: Matriz }) {
   return (
     <Card className="rounded-[var(--radius-card)] border-[var(--color-border)] shadow-[var(--shadow-card)]">
       <CardHeader>
-        <CardTitle className="text-base">Socio por mes</CardTitle>
+        <CardTitle className="text-base">{titulo}</CardTitle>
         <CardDescription>
-          Celda verde: pagó ese mes. Guion: no hay pago registrado.
+          Celda verde: pagó ese mes. En blanco: no hay pago registrado.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -55,7 +55,7 @@ export function MatrizSocioMes({ matriz }: { matriz: Matriz }) {
                             : "text-[var(--color-muted)]"
                         }`}
                       >
-                        {v > 0 ? formatCOP(v).replace("$", "") : "—"}
+                        {v > 0 ? formatCOP(v).replace("$", "") : ""}
                       </TableCell>
                     );
                   })}
@@ -71,7 +71,7 @@ export function MatrizSocioMes({ matriz }: { matriz: Matriz }) {
                   const v = totalMes(m.nombre);
                   return (
                     <TableCell key={m.nombre} className="px-1 text-center text-[11px] tabular-nums">
-                      {v > 0 ? formatCOP(v).replace("$", "") : "—"}
+                      {v > 0 ? formatCOP(v).replace("$", "") : ""}
                     </TableCell>
                   );
                 })}

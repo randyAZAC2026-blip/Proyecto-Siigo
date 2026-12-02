@@ -6,8 +6,6 @@ import {
   FileSpreadsheet,
   FileText,
   Printer,
-  Sparkles,
-  Ticket,
   Users,
   Wallet,
 } from "lucide-react";
@@ -45,21 +43,9 @@ const SECCIONES: { titulo: string; descripcion: string; fichas: Ficha[] }[] = [
     fichas: [
       {
         vista: "matriz",
-        titulo: "Matriz de ahorros",
-        descripcion: "Ahorro de cada socio en cada mes del ciclo.",
+        titulo: "Matrices",
+        descripcion: "Ahorro y rifa chance de cada socio por mes, y aparte sus actividades, en una misma página.",
         Icon: BarChart3,
-      },
-      {
-        vista: "matriz-rifa",
-        titulo: "Matriz de rifa polla",
-        descripcion: "Lo que jugó cada socio en la rifa polla de cada mes.",
-        Icon: Ticket,
-      },
-      {
-        vista: "matriz-actividades",
-        titulo: "Matriz de actividades",
-        descripcion: "Aportes de cada socio a las actividades de cada mes.",
-        Icon: Sparkles,
       },
     ],
   },

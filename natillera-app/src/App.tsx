@@ -211,9 +211,7 @@ function Estructura({ perfil, onSalir }: { perfil: Perfil | null; onSalir?: () =
                 {vista === "informes" && <InformesPage onIr={ir} />}
                 {vista === "socios" && <SociosAportesPage onVolver={volverPanel} />}
                 {vista === "estado" && <EstadoCuentaPage onVolver={volverPanel} />}
-                {vista === "matriz" && <MatrizPage key="ahorro" tipo="ahorro" />}
-                {vista === "matriz-rifa" && <MatrizPage key="rifa" tipo="rifa" />}
-                {vista === "matriz-actividades" && <MatrizPage key="actividades" tipo="actividades" />}
+                {vista === "matriz" && <MatrizPage />}
                 {vista === "control" && <ControlPagosPage onVolver={volverPanel} />}
                 {vista === "prestamos" && <PrestamosPage onVolver={volverPanel} />}
                 {vista === "referidos" && <ReferidosPage onVolver={volverPanel} />}
