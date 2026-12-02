@@ -1,7 +1,7 @@
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import type { ActividadResumen, Socio } from "@/lib/dashboard/api";
+import type { ActividadResumen, Periodo, Socio } from "@/lib/dashboard/api";
 import { ActividadDeLinea, esConceptoConActividad } from "@/components/actividades/ActividadDeLinea";
 
 export interface LineaPago {
@@ -10,13 +10,16 @@ export interface LineaPago {
   valor: string;
   /** Socio de esta línea; vacío = el socio principal (el que paga). */
   socioId?: string;
+  /** Mes (periodo) de esta línea; vacío = el periodo general del pago. */
+  periodoId?: string;
   /** Pago ya registrado sin banco que se une a este movimiento (no se crea otro). */
   transaccionId?: number;
 }
 
 /**
- * Una línea del desglose: concepto, de quién es (si el pago incluye a otros
- * socios), valor y, para rifa polla / actividades, a cuál corresponde.
+ * Una línea del desglose: concepto, valor, de qué mes es (puede pagar en
+ * octubre el ahorro de agosto), de quién es (si el pago incluye a otros
+ * socios) y, para rifa polla / actividades, a cuál corresponde.
  */
 export function LineaDesgloseFila({
   linea,
@@ -28,6 +31,9 @@ export function LineaDesgloseFila({
   variosSocios,
   socios,
   nombrePrincipal,
+  periodos,
+  periodoGeneral,
+  mesLinea,
   quitarDeshabilitado,
   actividad,
   onCambio,
@@ -44,6 +50,11 @@ export function LineaDesgloseFila({
   variosSocios: boolean;
   socios: Socio[];
   nombrePrincipal: string;
+  periodos: Periodo[];
+  /** Nombre del periodo general del pago (el que toma la línea por defecto). */
+  periodoGeneral: string | null;
+  /** Id del mes en que queda la línea (el suyo, el de su actividad o el general). */
+  mesLinea: string;
   quitarDeshabilitado: boolean;
   actividad?: { opciones: ActividadResumen[]; valor: string; mes?: string; onCambio: (id: string) => void };
   onCambio: (patch: Partial<LineaPago>) => void;
@@ -103,24 +114,51 @@ export function LineaDesgloseFila({
           <X className="size-4" />
         </Button>
       </div>
-      {variosSocios && (
-        <div className="ml-1 flex flex-wrap items-center gap-2 text-xs text-[var(--color-muted)]">
-          <label htmlFor={`socio-${linea.id}`}>¿De quién?</label>
-          <select
-            id={`socio-${linea.id}`}
-            aria-label="¿De quién?"
-            className="h-7 min-w-[14rem] rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] px-2 text-xs text-[var(--color-text)]"
-            value={linea.socioId ?? ""}
-            disabled={fija}
-            onChange={(e) => onCambio({ socioId: e.target.value })}
-          >
-            <option value="">{nombrePrincipal} (paga)</option>
-            {socios.map((s) => (
-              <option key={s.id} value={String(s.id)}>
-                {s.nombre}
-              </option>
-            ))}
-          </select>
+      {(linea.concepto || variosSocios) && (
+        <div className="ml-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--color-muted)]">
+          {linea.concepto && (
+            <span className="flex items-center gap-2">
+              <label htmlFor={`mes-${linea.id}`}>Mes</label>
+              <select
+                id={`mes-${linea.id}`}
+                aria-label="Mes"
+                title="¿De qué mes es este valor? (puede pagar hoy lo de meses atrás)"
+                className={`h-7 rounded-md border bg-[var(--color-surface)] px-2 text-xs text-[var(--color-text)] ${
+                  linea.periodoId ? "border-[var(--color-primary)]/60" : "border-[var(--color-border)]"
+                }`}
+                value={mesLinea}
+                disabled={fija}
+                onChange={(e) => onCambio({ periodoId: e.target.value })}
+              >
+                {!mesLinea && <option value="">{periodoGeneral ?? "— Sin periodo —"}</option>}
+                {periodos.map((p) => (
+                  <option key={p.id} value={String(p.id)}>
+                    {p.nombre}
+                  </option>
+                ))}
+              </select>
+            </span>
+          )}
+          {variosSocios && (
+            <span className="flex items-center gap-2">
+              <label htmlFor={`socio-${linea.id}`}>¿De quién?</label>
+              <select
+                id={`socio-${linea.id}`}
+                aria-label="¿De quién?"
+                className="h-7 min-w-[11rem] rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] px-2 text-xs text-[var(--color-text)]"
+                value={linea.socioId ?? ""}
+                disabled={fija}
+                onChange={(e) => onCambio({ socioId: e.target.value })}
+              >
+                <option value="">{nombrePrincipal} (paga)</option>
+                {socios.map((s) => (
+                  <option key={s.id} value={String(s.id)}>
+                    {s.nombre}
+                  </option>
+                ))}
+              </select>
+            </span>
+          )}
         </div>
       )}
       {actividad && esConceptoConActividad(linea.concepto) && (

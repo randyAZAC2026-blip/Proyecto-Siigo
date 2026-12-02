@@ -771,7 +771,8 @@ export interface ResultadoDesglose {
   extracto_id: number | null;
   total: number;
   /** Solo modo Supabase. */
-  creadas?: { id: number; concepto: string; valor: number; socio_id: number }[];
+  /** indice: posición, en `lineas`, de la línea de la que salió cada transacción. */
+  creadas?: { id: number; concepto: string; valor: number; socio_id: number; indice?: number }[];
 }
 
 /** Aporte (Rifa chance o Actividades) que se une como boleta pagada a una actividad. */

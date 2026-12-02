@@ -83,8 +83,8 @@ export function ActividadDeLinea({
  * ya quedó guardado; se agregan a mano desde Actividades).
  */
 export async function vincularAportes(
-  creadas: { id: number; concepto: string; valor: number; socio_id: number }[],
-  actividadElegida: (c: { concepto: string; socio_id: number }) => string,
+  creadas: { id: number; concepto: string; valor: number; socio_id: number; indice?: number }[],
+  actividadElegida: (c: { concepto: string; socio_id: number; indice?: number }) => string,
   opcionesDe: (concepto: string) => ActividadResumen[],
   fecha: string | null,
 ): Promise<string[]> {

@@ -1385,17 +1385,30 @@ async function crearDesglose(d: DesglosePago): Promise<ResultadoDesglose> {
             },
       ),
     );
+    // La base crea primero los préstamos y luego el resto en orden: así se sabe
+    // de qué línea salió cada transacción creada.
+    const orden = d.lineas
+      .map((l, i) => ({ l, i }))
+      .filter((x) => x.l.transaccion_id == null)
+      .sort((a, b) => Number(b.l.concepto === "PRESTAMO") - Number(a.l.concepto === "PRESTAMO") || a.i - b.i)
+      .map((x) => x.i);
     return {
       ids: r.creadas.map((c) => c.id),
       extracto_id: d.extracto_id,
       total: r.creadas.reduce((s, c) => s + c.valor, 0),
-      creadas: r.creadas.map((c) => ({ id: c.id, concepto: c.concepto, valor: c.valor, socio_id: c.socio_id })),
+      creadas: r.creadas.map((c, k) => ({
+        id: c.id,
+        concepto: c.concepto,
+        valor: c.valor,
+        socio_id: c.socio_id,
+        indice: orden[k],
+      })),
     };
   }
   const ids: number[] = [];
-  const creadas: { id: number; concepto: string; valor: number; socio_id: number }[] = [];
+  const creadas: { id: number; concepto: string; valor: number; socio_id: number; indice: number }[] = [];
   let total = 0;
-  for (const linea of d.lineas) {
+  for (const [indice, linea] of d.lineas.entries()) {
     const socio = linea.socio_id ?? d.socio_id;
     const res = await crearTransaccion({
       socio_id: socio,
@@ -1406,7 +1419,7 @@ async function crearDesglose(d: DesglosePago): Promise<ResultadoDesglose> {
       notas: linea.notas ?? d.notas,
     });
     ids.push(res.id);
-    creadas.push({ id: res.id, concepto: linea.concepto, valor: linea.valor, socio_id: socio });
+    creadas.push({ id: res.id, concepto: linea.concepto, valor: linea.valor, socio_id: socio, indice });
     total += linea.valor;
   }
   return { ids, extracto_id: null, total, creadas };

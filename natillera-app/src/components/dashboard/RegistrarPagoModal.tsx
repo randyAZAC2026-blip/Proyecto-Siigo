@@ -171,9 +171,32 @@ export function RegistrarPagoModal({ open, onClose, onGuardado, preset, titulo }
   const hayEnSentido = lineas.some((l) => l.concepto && sentidoDe(l.concepto) === direccion && parseCOP(l.valor) > 0);
   const restante = totalObjetivo - totalAsignado;
 
+  // Mes de cada línea: el suyo (puede pagar hoy lo de meses atrás) o el general.
+  const listaPeriodos = periodos.data ?? [];
+  const periodoPorId = (id: string) => listaPeriodos.find((p) => String(p.id) === id);
+  const mesElegido = (l: Linea) => l.periodoId || periodoId;
+  const opcionesDe = (concepto: string) =>
+    esConceptoConActividad(concepto) ? actividadesDelConcepto(concepto, actividadesQ.data ?? []) : [];
+  // Rifa polla / actividad: la elegida a mano, o la del mes de la línea.
+  const actividadElegida = (l: Linea): string => {
+    if (!esConceptoConActividad(l.concepto)) return "";
+    if (l.id in actividadDe) return actividadDe[l.id];
+    const d = actividadPorDefecto(l.concepto, opcionesDe(l.concepto), periodoPorId(mesElegido(l)), listaPeriodos);
+    return d ? String(d.id) : "";
+  };
+  // Mes en que queda la línea: el de su rifa polla o actividad, si tiene; si no, el elegido.
+  const periodoDeLinea = (l: Linea) => {
+    const actId = conActividades ? actividadElegida(l) : "";
+    const act = actId ? opcionesDe(l.concepto).find((a) => String(a.id) === actId) : undefined;
+    return (act && periodoDeActividad(act, listaPeriodos)) || periodoPorId(mesElegido(l));
+  };
+  const mesDe = (l: Linea) => String(periodoDeLinea(l)?.id ?? "");
+
   // Socio de cada línea: el suyo, o el principal (el que paga).
   const socioDe = (l: Linea) => (variosSocios && l.socioId) || socioId;
-  const claveDe = (l: Linea) => `${l.concepto}|${socioDe(l)}`;
+  // Una línea se repite si coinciden concepto, socio y mes (el ahorro de agosto
+  // y el de septiembre pueden ir en el mismo pago).
+  const claveDe = (l: Linea) => `${l.concepto}|${socioDe(l)}|${mesDe(l)}`;
   // Los atajos agregan para el socio de la última línea (si el pago es de varios).
   const socioAtajo = variosSocios ? (lineas[lineas.length - 1]?.socioId ?? "") : "";
 
@@ -189,12 +212,19 @@ export function RegistrarPagoModal({ open, onClose, onGuardado, preset, titulo }
   }
 
   const nombreSocio = (id: string) => (socios.data ?? []).find((s) => String(s.id) === id)?.nombre ?? `#${id}`;
-  // Un concepto se puede repetir si es de otro socio; no el mismo concepto del mismo socio.
   const repetida = lineas.find((l, i) => l.concepto && lineas.findIndex((o) => claveDe(o) === claveDe(l)) !== i);
+  // Conceptos que ya tiene el mismo socio en el mismo mes.
   const usadosDe = (l: Linea) =>
-    new Set(lineas.filter((o) => o.id !== l.id && o.concepto && socioDe(o) === socioDe(l)).map((o) => o.concepto));
+    new Set(
+      lineas
+        .filter((o) => o.id !== l.id && o.concepto && socioDe(o) === socioDe(l) && mesDe(o) === mesDe(l))
+        .map((o) => o.concepto),
+    );
   const usadosAtajo = new Set(
-    lineas.filter((l) => l.concepto && socioDe(l) === ((variosSocios && socioAtajo) || socioId)).map((l) => l.concepto),
+    lineas
+      .filter((l) => l.concepto && !l.periodoId && socioDe(l) === ((variosSocios && socioAtajo) || socioId))
+      .filter((l) => !esConceptoConActividad(l.concepto) || !(l.id in actividadDe))
+      .map((l) => l.concepto),
   );
   const sinConcepto = lineas.some((l) => !l.concepto && parseCOP(l.valor) > 0);
   const sinValor = lineas.some((l) => l.concepto && parseCOP(l.valor) === 0);
@@ -203,7 +233,7 @@ export function RegistrarPagoModal({ open, onClose, onGuardado, preset, titulo }
   const motivoBloqueo = repetida
     ? `${CONCEPTOS.find((c) => c.key === repetida.concepto)?.label ?? repetida.concepto}${
         variosSocios ? ` de ${nombreSocio(socioDe(repetida))}` : ""
-      } está repetido: déjalo en una sola línea.`
+      }${periodoDeLinea(repetida) ? ` de ${periodoDeLinea(repetida)!.nombre}` : ""} está repetido: déjalo en una sola línea o cámbiale el mes.`
     : sinConcepto
       ? "Elige el concepto de cada valor."
       : sinValor
@@ -220,6 +250,13 @@ export function RegistrarPagoModal({ open, onClose, onGuardado, preset, titulo }
 
   function updateLinea(id: number, patch: Partial<Linea>) {
     setLineas((prev) => prev.map((l) => (l.id === id ? { ...l, ...patch } : l)));
+    // Al cambiar el mes, la rifa polla / actividad vuelve a ser la de ese mes.
+    if (patch.periodoId !== undefined) {
+      setActividadDe((prev) => {
+        const { [id]: _quitada, ...resto } = prev;
+        return resto;
+      });
+    }
   }
 
   function removeLinea(id: number) {
@@ -239,22 +276,6 @@ export function RegistrarPagoModal({ open, onClose, onGuardado, preset, titulo }
     }
   }
 
-  const listaPeriodos = periodos.data ?? [];
-  const periodoSel = listaPeriodos.find((p) => String(p.id) === periodoId);
-  const opcionesDe = (concepto: string) =>
-    esConceptoConActividad(concepto) ? actividadesDelConcepto(concepto, actividadesQ.data ?? []) : [];
-  const actividadElegida = (l: Linea): string => {
-    if (!esConceptoConActividad(l.concepto)) return "";
-    if (l.id in actividadDe) return actividadDe[l.id];
-    const d = actividadPorDefecto(l.concepto, opcionesDe(l.concepto), periodoSel, listaPeriodos);
-    return d ? String(d.id) : "";
-  };
-  // El pago de una rifa polla o actividad queda en el mes de la actividad, no en el del pago.
-  const periodoDeLinea = (l: Linea) => {
-    const actId = conActividades ? actividadElegida(l) : "";
-    if (!actId) return undefined;
-    return periodoDeActividad(opcionesDe(l.concepto).find((a) => String(a.id) === actId), listaPeriodos);
-  };
   // Cuánto va para cada socio (solo se muestra si el pago es de varios).
   const porSocio = [...new Set(lineas.filter((l) => l.concepto).map(socioDe))]
     .filter(Boolean)
@@ -269,15 +290,15 @@ export function RegistrarPagoModal({ open, onClose, onGuardado, preset, titulo }
     setOk(null);
     if (!socioId) return setError("Elige un socio");
     if (motivoBloqueo) return setError(motivoBloqueo);
-    const preparadas = lineas
-      .map((l) => ({
-        concepto: l.concepto,
-        valor: parseCOP(l.valor),
-        transaccion_id: l.transaccionId,
-        periodo_id: l.transaccionId == null ? periodoDeLinea(l)?.id : undefined,
-        socio_id: Number(socioDe(l)),
-      }))
-      .filter((l) => l.concepto && l.valor > 0);
+    // Las líneas que se envían, en el mismo orden que `preparadas`.
+    const lineasPreparadas = lineas.filter((l) => l.concepto && parseCOP(l.valor) > 0);
+    const preparadas = lineasPreparadas.map((l) => ({
+      concepto: l.concepto,
+      valor: parseCOP(l.valor),
+      transaccion_id: l.transaccionId,
+      periodo_id: l.transaccionId == null ? (periodoDeLinea(l)?.id ?? null) : undefined,
+      socio_id: Number(socioDe(l)),
+    }));
     if (preparadas.length === 0)
       return setError("Ingresa al menos un concepto con su valor");
 
@@ -301,9 +322,11 @@ export function RegistrarPagoModal({ open, onClose, onGuardado, preset, titulo }
         lineas: preparadas,
       });
       // Cada aporte de Rifa chance o Actividades queda como boleta en su actividad del mes.
-      // La actividad de cada aporte es la de su línea (concepto + socio no se repiten).
-      const lineaDe = (c: { concepto: string; socio_id: number }) =>
-        lineas.find((l) => l.transaccionId == null && l.concepto === c.concepto && Number(socioDe(l)) === c.socio_id);
+      // La actividad de cada aporte es la de la línea de la que salió.
+      const lineaDe = (c: { concepto: string; socio_id: number; indice?: number }) =>
+        c.indice != null
+          ? lineasPreparadas[c.indice]
+          : lineas.find((l) => l.transaccionId == null && l.concepto === c.concepto && Number(socioDe(l)) === c.socio_id);
       const faltaron = conActividades
         ? await vincularAportes(
             res.creadas ?? [],
@@ -400,7 +423,7 @@ export function RegistrarPagoModal({ open, onClose, onGuardado, preset, titulo }
               <Input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} />
             </div>
             <div className="space-y-1.5">
-              <Label>Periodo</Label>
+              <Label title="Mes que toma cada línea si no le cambias el mes">Mes por defecto</Label>
               <select
                 className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] px-2 py-1.5 text-sm"
                 value={periodoId}
@@ -525,6 +548,9 @@ export function RegistrarPagoModal({ open, onClose, onGuardado, preset, titulo }
                   variosSocios={variosSocios}
                   socios={sociosFiltrados.filter((s) => String(s.id) !== socioId)}
                   nombrePrincipal={socioSel?.nombre ?? "Socio elegido"}
+                  periodos={listaPeriodos}
+                  periodoGeneral={periodoPorId(periodoId)?.nombre ?? null}
+                  mesLinea={mesDe(l)}
                   quitarDeshabilitado={lineas.length === 1}
                   actividad={
                     conActividades && l.transaccionId == null
