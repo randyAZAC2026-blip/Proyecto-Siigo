@@ -150,7 +150,12 @@ export function RegistrarPagoModal({ open, onClose, onGuardado, preset, titulo }
   const sugeridoId = preset.socio_id ? String(preset.socio_id) : "";
   const sociosFiltrados = useMemo(() => {
     // Socios y referidos (estos últimos pagan intereses y abonos de sus préstamos).
-    const lista = (socios.data ?? []).filter((s) => s.tipo === "persona" || s.tipo === "referido");
+    // Los retirados (inactivos) no aparecen, salvo que vengan sugeridos o ya elegidos.
+    const lista = (socios.data ?? []).filter(
+      (s) =>
+        (s.tipo === "persona" || s.tipo === "referido") &&
+        (s.estado !== "inactivo" || String(s.id) === sugeridoId || String(s.id) === socioId),
+    );
     // El sugerido y el ya elegido van siempre arriba, aunque no coincidan con la búsqueda.
     const fijos = [sugeridoId, socioId]
       .filter((id, i, arr) => id && arr.indexOf(id) === i)

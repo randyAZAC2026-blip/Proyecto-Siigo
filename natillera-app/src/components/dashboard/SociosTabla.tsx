@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Search } from "lucide-react";
+import { Search, Trash2 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import {
@@ -21,7 +21,7 @@ type SortKey =
   | "total_aportado"
   | "saldo_prestamos";
 
-export function SociosTabla({ socios }: { socios: Socio[] }) {
+export function SociosTabla({ socios, onQuitar }: { socios: Socio[]; onQuitar?: (s: Socio) => void }) {
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<SortKey>("total_aportado");
   const [dir, setDir] = useState<"asc" | "desc">("desc");
@@ -91,12 +91,20 @@ export function SociosTabla({ socios }: { socios: Socio[] }) {
               <SortHead k="rifa_chance" label="Rifa" align="right" />
               <SortHead k="total_aportado" label="Total aportado" align="right" />
               <SortHead k="saldo_prestamos" label="Deuda" align="right" />
+              {onQuitar && <TableHead className="w-10" data-print="hide" />}
             </TableRow>
           </TableHeader>
           <TableBody>
             {filtrados.map((s) => (
               <TableRow key={s.id}>
-                <TableCell className="font-medium">{s.nombre}</TableCell>
+                <TableCell className="font-medium">
+                  {s.nombre}
+                  {s.estado === "inactivo" && (
+                    <span className="ml-2 rounded-full bg-[var(--color-muted)]/15 px-2 py-0.5 text-[10px] font-normal text-[var(--color-muted)]">
+                      retirado
+                    </span>
+                  )}
+                </TableCell>
                 <TableCell className="text-right tabular-nums">{formatCOP(s.ahorro)}</TableCell>
                 <TableCell className="text-right tabular-nums">{formatCOP(s.actividades)}</TableCell>
                 <TableCell className="text-right tabular-nums">{formatCOP(s.rifa_chance)}</TableCell>
@@ -110,6 +118,19 @@ export function SociosTabla({ socios }: { socios: Socio[] }) {
                 >
                   {formatCOP(s.saldo_prestamos)}
                 </TableCell>
+                {onQuitar && (
+                  <TableCell className="p-1 text-right" data-print="hide">
+                    <button
+                      type="button"
+                      onClick={() => onQuitar(s)}
+                      aria-label={`Quitar a ${s.nombre}`}
+                      title="Quitar socio (borrar o retirar)"
+                      className="rounded-md p-1.5 text-[var(--color-muted)] hover:bg-[var(--color-destructive)]/10 hover:text-[var(--color-destructive)]"
+                    >
+                      <Trash2 className="size-4" />
+                    </button>
+                  </TableCell>
+                )}
               </TableRow>
             ))}
             {filtrados.length > 0 && (
@@ -120,6 +141,7 @@ export function SociosTabla({ socios }: { socios: Socio[] }) {
                 <TableCell className="text-right tabular-nums">{formatCOP(total("rifa_chance"))}</TableCell>
                 <TableCell className="text-right tabular-nums">{formatCOP(total("total_aportado"))}</TableCell>
                 <TableCell className="text-right tabular-nums">{formatCOP(total("saldo_prestamos"))}</TableCell>
+                {onQuitar && <TableCell data-print="hide" />}
               </TableRow>
             )}
           </TableBody>

@@ -53,11 +53,14 @@ export function EstadoCuentaPage({ onVolver: _onVolver, socioFijo }: { onVolver?
   const tasas = useApi(() => (socioFijo ? Promise.resolve(null) : api.tasasPrestamo()), [socioFijo]);
 
   const sociosFiltrados = useMemo(() => {
-    const lista = (socios.data ?? []).filter((s) => s.tipo === "persona");
+    // Los retirados no aparecen en la lista, salvo el que esté elegido.
+    const lista = (socios.data ?? []).filter(
+      (s) => s.tipo === "persona" && (s.estado !== "inactivo" || s.id === socioElegido),
+    );
     if (!busqueda.trim()) return lista;
     const q = busqueda.toLowerCase();
     return lista.filter((s) => s.nombre.toLowerCase().includes(q));
-  }, [socios.data, busqueda]);
+  }, [socios.data, busqueda, socioElegido]);
 
   const historialFiltrado = useMemo(() => {
     if (!detalle.data) return [];

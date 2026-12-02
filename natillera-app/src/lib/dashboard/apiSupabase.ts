@@ -19,6 +19,7 @@ import type {
   MatrizPrestamos,
   ValidacionMensual,
   MarcaValidacion,
+  HistorialRegistrado,
   MoraReporte,
   MoraAhorroReporte,
   Liquidacion,
@@ -526,6 +527,67 @@ async function validacionMensual(socioId: number | null): Promise<ValidacionMens
     mes.valores[t.concepto] = (mes.valores[t.concepto] ?? 0) + Number(t.valor);
   }
   return { meses: meses.map(({ id, nombre, orden, valores }) => ({ periodo_id: id, nombre, orden, valores })) };
+}
+
+/** Cuenta lo que el socio tiene registrado (pagos, préstamos, boletas…). */
+async function historialRegistrado(socioId: number): Promise<HistorialRegistrado> {
+  requireSupabaseEnv();
+  const contar = async (tabla: string, columna: string) => {
+    const { count, error } = await supabase
+      .from(tabla)
+      .select("*", { count: "exact", head: true })
+      .eq(columna, socioId);
+    if (error) throw new Error(error.message);
+    // Sin conteo no se sabe si tiene historial: mejor no dejar borrar.
+    if (count == null) throw new Error(`No se pudo revisar ${tabla} del socio; intenta de nuevo.`);
+    return count;
+  };
+  const [pagos, prestamos, boletas, auditoria, responsable, recomendados, banco] = await Promise.all([
+    contar("transacciones", "socio_id"),
+    contar("prestamos", "socio_id"),
+    contar("actividad_boletas", "socio_id"),
+    contar("movimientos", "socio_id"),
+    contar("prestamos", "responsable_socio_id"),
+    contar("socios", "referido_por"),
+    contar("movimientos_banco", "socio_id"),
+  ]);
+  return { pagos, prestamos, boletas, auditoria, referidos: responsable + recomendados, banco };
+}
+
+/**
+ * Borra un socio de la base, solo si no tiene nada registrado. Con pagos,
+ * préstamos o boletas el borrado arrastraría esa plata (se pierde de los
+ * totales y del banco), así que se rechaza: a ese socio se le retira.
+ */
+async function eliminarSocio(socioId: number) {
+  const h = await historialRegistrado(socioId);
+  const pendiente = [
+    h.pagos && `${h.pagos} pagos`,
+    h.prestamos && `${h.prestamos} préstamos`,
+    h.boletas && `${h.boletas} boletas`,
+    h.auditoria && `${h.auditoria} registros de historial`,
+    h.referidos && `${h.referidos} referidos a su cargo`,
+  ].filter(Boolean);
+  if (pendiente.length > 0) {
+    throw new Error(`No se puede borrar: tiene ${pendiente.join(", ")}. Retíralo para ocultarlo sin perder su historial.`);
+  }
+  const { error } = await supabase.from("socios").delete().eq("id", socioId);
+  if (error) {
+    // El historial de auditoría (movimientos) no deja borrar socios con registros.
+    if (/foreign key|violates/i.test(error.message)) {
+      throw new Error("No se puede borrar: el socio tiene registros en el historial. Retíralo para ocultarlo.");
+    }
+    throw new Error(error.message);
+  }
+  return { ok: true as const };
+}
+
+/** Retira (inactivo) o reactiva a un socio; su historial no se toca. */
+async function cambiarEstadoSocio(socioId: number, estado: "activo" | "inactivo") {
+  requireSupabaseEnv();
+  const { error } = await supabase.from("socios").update({ estado }).eq("id", socioId);
+  if (error) throw new Error(error.message);
+  return { ok: true as const };
 }
 
 /** Celdas marcadas en rojo en la validación por mes de un socio. */
@@ -1766,6 +1828,9 @@ export const apiSupabase = {
   matrizRifa,
   validacionMensual,
   marcasValidacion,
+  historialRegistrado,
+  eliminarSocio,
+  cambiarEstadoSocio,
   marcarValidacion,
   matrizPrestamos,
   moraIntereses,

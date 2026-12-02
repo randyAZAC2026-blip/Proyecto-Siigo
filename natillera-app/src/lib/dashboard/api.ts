@@ -364,6 +364,19 @@ export interface ValidacionMensual {
   }[];
 }
 
+/** Lo que un socio tiene registrado: si hay algo, no se puede borrar sin perder plata. */
+export interface HistorialRegistrado {
+  pagos: number;
+  prestamos: number;
+  boletas: number;
+  /** Registros del historial de auditoría (movimientos). */
+  auditoria: number;
+  /** Préstamos a referidos de los que es responsable, o referidos que recomendó. */
+  referidos: number;
+  /** Movimientos del banco sugeridos a su nombre (al borrar quedan sin socio). */
+  banco: number;
+}
+
 /** Celda en blanco que la administración marcó en rojo (falta ese pago). */
 export interface MarcaValidacion {
   periodo_id: number;
@@ -833,6 +846,9 @@ const apiHttp = {
   matrizRifa: (): Promise<Matriz> => soloNube(),
   validacionMensual: (_socioId: number | null): Promise<ValidacionMensual> => soloNube(),
   marcasValidacion: (_socioId: number): Promise<MarcaValidacion[]> => soloNube(),
+  historialRegistrado: (_socioId: number): Promise<HistorialRegistrado> => soloNube(),
+  eliminarSocio: (_socioId: number): Promise<{ ok: true }> => soloNube(),
+  cambiarEstadoSocio: (_socioId: number, _estado: "activo" | "inactivo"): Promise<{ ok: true }> => soloNube(),
   marcarValidacion: (_socioId: number, _marca: MarcaValidacion, _marcar: boolean): Promise<{ ok: true }> =>
     soloNube(),
   matrizPrestamos: () => get<MatrizPrestamos>("/api/matriz-prestamos"),
