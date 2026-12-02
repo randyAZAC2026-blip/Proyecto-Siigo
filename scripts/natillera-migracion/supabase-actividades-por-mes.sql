@@ -1,21 +1,28 @@
 -- ============================================================
--- Natillera — Cada pago de actividad en el mes de SU actividad
+-- Natillera — Cada pago de actividad en la actividad y el mes que es
 --
 -- Regla: el mes lo pone la actividad (su fecha), no el día en que se pagó.
--- Un socio que paga el 1-sep las boletas de agosto queda en "Actividad
--- agosto" y en la columna AGOSTO de la matriz.
+-- Correspondencia indicada por la administración:
+--   · Actividad enero      → es de febrero
+--   · Actividad mayo       → es de junio
+--   · Actividad julio      → es de agosto
+--   · Actividad septiembre → es de agosto
+--   · Rifa 30 de octubre   → actividad de octubre
 --
---   a. Pagos del Excel: su mes es la columna del Excel (periodo). Las boletas
---      que se armaron por mes de pago pasan a la actividad de su columna.
---   b. Pagos registrados en la app: su periodo pasa a ser el de la actividad
---      (rifa polla o actividad) a la que se unió la boleta.
---   c. Jose Alfredo Zumara (tx 1412) y Juliana TAT (tx 1446): boleta en
---      "Actividad agosto 2026".
---   d. Boletas sin pago de "Actividad septiembre" que repiten las de agosto.
---   e. Rifa 30 de octubre: los pagos de Actividades del 20 al 31-oct se unen a
---      las boletas que el socio ya tiene asignadas en esa rifa.
---   f. Boletas renumeradas 001…n por fecha de pago (actividades sin ganador).
---   g. Se borran las "Actividad <mes>" que quedan sin boletas.
+--   a. Danissa TAT: su aporte de $40.000 del 31-ene ya está en Actividad
+--      febrero (tx 1545, unido al banco #194); el del Excel (tx 179, en
+--      Actividad enero) es el mismo pago repetido y se quita.
+--   b. Boletas de mayo → junio y de julio → agosto.
+--   c. Septiembre: las boletas sin pago que repiten las de agosto se borran;
+--      las demás pasan a agosto.
+--   d. Jose Alfredo Zumara (tx 1412) y Juliana TAT (tx 1446): boleta en
+--      Actividad agosto.
+--   e. Rifa 30 de octubre: los pagos de Actividades del 20 al 31-oct se unen
+--      a las boletas que el socio ya tiene asignadas en esa rifa.
+--   f. Cada pago con boleta queda en el periodo (mes) de su actividad, para
+--      que la matriz de actividades muestre cada aporte en su mes.
+--   g. Boletas renumeradas 001…n por fecha de pago (actividades sin ganador)
+--      y se borran las "Actividad <mes>" que quedan sin boletas.
 --
 -- Ejecutar en Supabase → SQL Editor (todo el archivo). Se puede correr más
 -- de una vez.
@@ -36,34 +43,69 @@ SELECT a.id AS actividad_id, a.nombre, a.tipo, p.id AS periodo_id, p.nombre AS p
                          'SEPTIEMBRE','OCTUBRE','NOVIEMBRE','DICIEMBRE'])[extract(month FROM a.fecha_evento)::int]
    AND extract(year FROM a.fecha_evento)::int = CASE WHEN p.orden = 1 THEN 2025 ELSE 2026 END;
 
--- a. Excel: la boleta va a la "Actividad <mes>" de la columna del pago.
-WITH mover AS (
-  SELECT b.id, destino.actividad_id AS destino
-    FROM public.actividad_boletas b
-    JOIN act_per origen ON origen.actividad_id = b.actividad_id AND origen.mensual
-    JOIN public.transacciones t ON t.id = b.transaccion_id
-    JOIN act_per destino ON destino.periodo_id = t.periodo_id AND destino.mensual
-   WHERE t.fila_origen > 0 AND t.concepto = 'ACTIVIDADES'
-     AND destino.actividad_id <> b.actividad_id
-     AND NOT b.es_ganadora AND b.premio_transaccion_id IS NULL
-), hecho AS (
-  UPDATE public.actividad_boletas b
-     SET actividad_id = m.destino, numero = 'T' || b.id   -- número provisional; se renumera en f
-    FROM mover m WHERE b.id = m.id
-  RETURNING b.id
-)
-INSERT INTO resultado_actividades SELECT 'a. Boletas del Excel movidas a su mes', count(*)::text FROM hecho;
+-- a. Pago repetido de Danissa (Excel tx 179 = app tx 1545 unido al banco).
+DO $$
+DECLARE v_x record; v_a record;
+BEGIN
+  SELECT * INTO v_x FROM public.transacciones WHERE id = 179 FOR UPDATE;
+  SELECT * INTO v_a FROM public.transacciones WHERE id = 1545;
+  IF v_x.id IS NULL THEN
+    INSERT INTO resultado_actividades VALUES ('a. Danissa (tx 179)', 'ya no existe: nada que hacer');
+  ELSIF v_a.id IS NULL OR v_a.socio_id <> v_x.socio_id OR v_a.concepto <> v_x.concepto OR v_a.valor <> v_x.valor
+     OR EXISTS (SELECT 1 FROM public.conciliaciones c WHERE c.transaccion_id = v_x.id)
+     OR NOT EXISTS (SELECT 1 FROM public.conciliaciones c WHERE c.transaccion_id = v_a.id) THEN
+    INSERT INTO resultado_actividades VALUES ('a. Danissa (tx 179)', 'cambió desde la revisión: no se tocó');
+  ELSE
+    DELETE FROM public.actividad_boletas WHERE transaccion_id = v_x.id AND NOT es_ganadora;
+    INSERT INTO public.movimientos (socio_id, transaccion_id, tipo, concepto, valor, fecha, metadata)
+    VALUES (v_x.socio_id, v_x.id, CASE WHEN v_x.tipo = 'ingreso' THEN 'egreso' ELSE 'ingreso' END,
+            'ANULACION', v_x.valor, current_date,
+            jsonb_build_object('motivo', 'duplicado_excel', 'duplicado_de', v_a.id,
+                               'anula_concepto', v_x.concepto, 'anula_tipo', v_x.tipo,
+                               'fecha_pago', v_x.fecha_pago, 'fecha_anulacion', now()));
+    DELETE FROM public.transacciones WHERE id = v_x.id;
+    INSERT INTO resultado_actividades VALUES ('a. Danissa (tx 179)', 'pago repetido del Excel quitado (queda tx 1545 en febrero)');
+  END IF;
+END $$;
 
-INSERT INTO resultado_actividades
-SELECT 'a. Pago del Excel sin actividad de su mes', 'tx ' || t.id || ' (' || p.nombre || ')'
-  FROM public.actividad_boletas b
-  JOIN act_per origen ON origen.actividad_id = b.actividad_id AND origen.mensual
-  JOIN public.transacciones t ON t.id = b.transaccion_id
-  JOIN public.periodos p ON p.id = t.periodo_id
- WHERE t.fila_origen > 0 AND t.concepto = 'ACTIVIDADES'
-   AND NOT EXISTS (SELECT 1 FROM act_per d WHERE d.periodo_id = t.periodo_id AND d.mensual);
+-- b-c. Mover boletas según la correspondencia (solo sin ganador ni premio).
+DO $$
+DECLARE
+  par   text[];
+  v_o   bigint;
+  v_d   bigint;
+  v_n   int;
+  v_del int;
+BEGIN
+  FOREACH par SLICE 1 IN ARRAY ARRAY[
+    ['Actividad enero 2026', 'Actividad febrero 2026'],
+    ['Actividad mayo 2026', 'Actividad junio 2026'],
+    ['Actividad julio 2026', 'Actividad agosto 2026'],
+    ['Actividad septiembre 2026', 'Actividad agosto 2026']]
+  LOOP
+    SELECT id INTO v_o FROM public.actividades WHERE nombre = par[1];
+    SELECT id INTO v_d FROM public.actividades WHERE nombre = par[2];
+    IF v_o IS NULL OR v_d IS NULL THEN
+      INSERT INTO resultado_actividades VALUES ('b. ' || par[1] || ' → ' || par[2], 'no existe: nada que hacer');
+      CONTINUE;
+    END IF;
+    -- Boletas sin pago que repiten una del destino (mismo socio y fecha): se borran.
+    DELETE FROM public.actividad_boletas b
+     WHERE b.actividad_id = v_o AND b.transaccion_id IS NULL AND NOT b.es_ganadora
+       AND EXISTS (SELECT 1 FROM public.actividad_boletas o
+                    WHERE o.actividad_id = v_d AND o.socio_id = b.socio_id
+                      AND o.fecha_pago = b.fecha_pago AND o.transaccion_id IS NOT NULL);
+    GET DIAGNOSTICS v_del = ROW_COUNT;
+    UPDATE public.actividad_boletas
+       SET actividad_id = v_d, numero = 'T' || id   -- número provisional; se renumera en g
+     WHERE actividad_id = v_o AND NOT es_ganadora AND premio_transaccion_id IS NULL;
+    GET DIAGNOSTICS v_n = ROW_COUNT;
+    INSERT INTO resultado_actividades VALUES ('b. ' || par[1] || ' → ' || par[2],
+      v_n || ' boletas movidas' || CASE WHEN v_del > 0 THEN ', ' || v_del || ' repetidas borradas' ELSE '' END);
+  END LOOP;
+END $$;
 
--- c. tx 1412 y 1446 → Actividad agosto 2026 (si siguen sin boleta).
+-- d. tx 1412 y 1446 → Actividad agosto 2026 (si siguen sin boleta).
 WITH nuevas AS (
   INSERT INTO public.actividad_boletas (actividad_id, numero, socio_id, pagada, fecha_pago, transaccion_id, notas)
   SELECT a.id, 'T' || t.id, t.socio_id::int, true, t.fecha_pago, t.id::int,
@@ -74,43 +116,7 @@ WITH nuevas AS (
      AND NOT EXISTS (SELECT 1 FROM public.actividad_boletas b WHERE b.transaccion_id = t.id)
   RETURNING id
 )
-INSERT INTO resultado_actividades SELECT 'c. Boletas nuevas en Actividad agosto (tx 1412, 1446)', count(*)::text FROM nuevas;
-
--- b. App: el periodo del pago es el de su actividad (solo si todas sus boletas
---    están en actividades del mismo mes).
-WITH per_tx AS (
-  SELECT b.transaccion_id, min(ap.periodo_id) AS periodo_id
-    FROM public.actividad_boletas b
-    JOIN act_per ap ON ap.actividad_id = b.actividad_id
-   WHERE b.transaccion_id IS NOT NULL
-   GROUP BY b.transaccion_id
-  HAVING count(DISTINCT ap.periodo_id) = 1
-), hecho AS (
-  UPDATE public.transacciones t
-     SET periodo_id = x.periodo_id
-    FROM per_tx x
-   WHERE t.id = x.transaccion_id
-     AND t.fila_origen < 0
-     AND t.concepto IN ('ACTIVIDADES', 'RIFA_CHANCE')
-     AND t.periodo_id IS DISTINCT FROM x.periodo_id
-  RETURNING t.id
-)
-INSERT INTO resultado_actividades
-SELECT 'b. Pagos de la app pasados al mes de su actividad', count(*) || ' (tx ' || COALESCE(string_agg(id::text, ', ' ORDER BY id), '-') || ')'
-  FROM hecho;
-
--- d. Boletas sin pago de Actividad septiembre que repiten las de agosto.
-WITH borradas AS (
-  DELETE FROM public.actividad_boletas b
-   USING public.actividades a
-   WHERE a.id = b.actividad_id AND a.nombre = 'Actividad septiembre 2026'
-     AND b.transaccion_id IS NULL AND NOT b.es_ganadora
-     AND EXISTS (SELECT 1 FROM public.actividad_boletas o
-                   JOIN public.actividades oa ON oa.id = o.actividad_id AND oa.nombre = 'Actividad agosto 2026'
-                  WHERE o.socio_id = b.socio_id AND o.fecha_pago = b.fecha_pago AND o.transaccion_id IS NOT NULL)
-  RETURNING b.id
-)
-INSERT INTO resultado_actividades SELECT 'd. Boletas repetidas borradas (Actividad septiembre)', count(*)::text FROM borradas;
+INSERT INTO resultado_actividades SELECT 'd. Boletas nuevas en Actividad agosto (tx 1412, 1446)', count(*)::text FROM nuevas;
 
 -- e. Rifa 30 de octubre: cada pago marca las boletas asignadas del socio.
 DO $$
@@ -145,7 +151,27 @@ BEGIN
   END LOOP;
 END $$;
 
--- f. Renumerar 001…n por fecha de pago (solo "Actividad <mes>" sin ganador).
+-- f. Cada pago con boleta, en el periodo de su actividad (si todas sus
+--    boletas están en actividades del mismo mes).
+WITH per_tx AS (
+  SELECT b.transaccion_id, min(ap.periodo_id) AS periodo_id
+    FROM public.actividad_boletas b
+    JOIN act_per ap ON ap.actividad_id = b.actividad_id
+   WHERE b.transaccion_id IS NOT NULL
+   GROUP BY b.transaccion_id
+  HAVING count(DISTINCT ap.periodo_id) = 1
+), hecho AS (
+  UPDATE public.transacciones t
+     SET periodo_id = x.periodo_id
+    FROM per_tx x
+   WHERE t.id = x.transaccion_id
+     AND t.concepto IN ('ACTIVIDADES', 'RIFA_CHANCE')
+     AND t.periodo_id IS DISTINCT FROM x.periodo_id
+  RETURNING t.id
+)
+INSERT INTO resultado_actividades SELECT 'f. Pagos pasados al mes de su actividad', count(*)::text FROM hecho;
+
+-- g. Renumerar 001…n por fecha de pago (solo "Actividad <mes>" sin ganador).
 UPDATE public.actividad_boletas b SET numero = 'T' || b.id
   FROM act_per ap
  WHERE ap.actividad_id = b.actividad_id AND ap.mensual
@@ -168,7 +194,7 @@ UPDATE public.actividades a
   JOIN act_per ap ON ap.actividad_id = x.actividad_id AND ap.mensual
  WHERE a.id = x.actividad_id AND a.notas LIKE 'Total recaudado:%';
 
--- g. "Actividad <mes>" sin boletas.
+-- "Actividad <mes>" sin boletas.
 WITH borradas AS (
   DELETE FROM public.actividades a
    USING act_per ap
@@ -181,26 +207,23 @@ SELECT 'g. Actividades vacías borradas', COALESCE(string_agg(nombre, ', '), 'ni
 
 COMMIT;
 
--- h. Reporte. Cada actividad mensual debe cuadrar con su columna de la matriz
---    ("cuadra" = sí) y no deben quedar pagos de Actividades sin boleta.
+-- Reporte. Cada actividad debe cuadrar con su columna de la matriz
+-- ("cuadra" = sí) y no deben quedar pagos de Actividades sin boleta.
 SELECT paso AS que, detalle FROM resultado_actividades
 UNION ALL
-SELECT 'h. ' || a.nombre,
-       count(b.id) || ' boletas · $' || COALESCE(sum(t.valor), 0)
-       || ' · matriz ' || p.nombre || ' $' || COALESCE((SELECT sum(x.valor) FROM public.transacciones x
-                                                         WHERE x.concepto = 'ACTIVIDADES' AND x.periodo_id = p.id), 0)
-       || ' · cuadra: ' || CASE WHEN COALESCE(sum(t.valor), 0) = COALESCE((SELECT sum(x.valor) FROM public.transacciones x
-                                                         WHERE x.concepto = 'ACTIVIDADES' AND x.periodo_id = p.id), 0)
-                                THEN 'sí' ELSE 'NO' END
-  FROM public.actividades a
-  JOIN act_per ap ON ap.actividad_id = a.id AND ap.mensual
-  JOIN public.periodos p ON p.id = ap.periodo_id
-  LEFT JOIN public.actividad_boletas b ON b.actividad_id = a.id
-  LEFT JOIN public.transacciones t ON t.id = b.transaccion_id
- GROUP BY a.id, a.nombre, p.id, p.nombre, a.fecha_evento
-UNION ALL
-SELECT 'h. Rifa 30 de octubre', count(*) FILTER (WHERE b.pagada) || ' de ' || count(*) || ' boletas pagadas'
-  FROM public.actividad_boletas b JOIN public.actividades a ON a.id = b.actividad_id AND a.nombre = 'Rifa 30 de octubre'
+SELECT 'h. ' || r.nombre,
+       r.boletas || ' boletas · $' || r.recaudado || ' · matriz ' || r.periodo || ' $' || r.matriz
+       || ' · cuadra: ' || CASE WHEN r.recaudado = r.matriz THEN 'sí' ELSE 'NO' END
+  FROM (SELECT a.nombre, p.nombre AS periodo,
+               (SELECT count(*) FROM public.actividad_boletas b WHERE b.actividad_id = a.id) AS boletas,
+               -- Cada pago una sola vez (un pago puede cubrir varias boletas).
+               (SELECT COALESCE(sum(t.valor), 0) FROM public.transacciones t
+                 WHERE t.id IN (SELECT b.transaccion_id FROM public.actividad_boletas b WHERE b.actividad_id = a.id)) AS recaudado,
+               (SELECT COALESCE(sum(x.valor), 0) FROM public.transacciones x
+                 WHERE x.concepto = 'ACTIVIDADES' AND x.periodo_id = p.id) AS matriz
+          FROM public.actividades a
+          JOIN act_per ap ON ap.actividad_id = a.id AND (ap.mensual OR a.nombre = 'Rifa 30 de octubre')
+          JOIN public.periodos p ON p.id = ap.periodo_id) r
 UNION ALL
 SELECT 'h. Pagos de Actividades sin boleta', count(*) || COALESCE(' (tx ' || string_agg(t.id::text, ', ') || ')', '')
   FROM public.transacciones t
