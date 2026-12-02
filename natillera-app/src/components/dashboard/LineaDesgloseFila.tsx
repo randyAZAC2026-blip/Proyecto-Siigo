@@ -24,7 +24,6 @@ export interface LineaPago {
 export function LineaDesgloseFila({
   linea,
   conceptos,
-  usadosMismoSocio,
   repetida,
   descuenta,
   esEgreso,
@@ -41,8 +40,6 @@ export function LineaDesgloseFila({
 }: {
   linea: LineaPago;
   conceptos: { key: string; label: string }[];
-  /** Conceptos que este mismo socio ya tiene en otra línea. */
-  usadosMismoSocio: ReadonlySet<string>;
   repetida: boolean;
   /** Concepto en sentido contrario al movimiento: resta del neto. */
   descuenta: boolean;
@@ -75,7 +72,7 @@ export function LineaDesgloseFila({
         >
           <option value="">— Elige el concepto —</option>
           {conceptos.map((c) => (
-            <option key={c.key} value={c.key} disabled={c.key !== linea.concepto && usadosMismoSocio.has(c.key)}>
+            <option key={c.key} value={c.key}>
               {c.label}
             </option>
           ))}

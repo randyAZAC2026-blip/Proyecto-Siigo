@@ -165,6 +165,16 @@ export function RegistrarPagoModal({ open, onClose, onGuardado, preset, titulo }
     return [...fijos, ...coinciden];
   }, [socios.data, busqueda, sugeridoId, socioId]);
 
+  // "¿De quién?": todos los socios y referidos activos (no depende de "Buscar socio").
+  const sociosLinea = useMemo(
+    () =>
+      (socios.data ?? [])
+        .filter((s) => (s.tipo === "persona" || s.tipo === "referido") && s.estado !== "inactivo")
+        .filter((s) => String(s.id) !== socioId)
+        .sort((a, b) => a.nombre.localeCompare(b.nombre, "es")),
+    [socios.data, socioId],
+  );
+
   const socioSel = (socios.data ?? []).find((s) => String(s.id) === socioId);
   const totalObjetivo = preset.valor ?? 0;
   const totalAsignado = lineas.reduce((a, l) => a + signo(l.concepto) * parseCOP(l.valor), 0);
@@ -213,27 +223,18 @@ export function RegistrarPagoModal({ open, onClose, onGuardado, preset, titulo }
 
   const nombreSocio = (id: string) => (socios.data ?? []).find((s) => String(s.id) === id)?.nombre ?? `#${id}`;
   const repetida = lineas.find((l, i) => l.concepto && lineas.findIndex((o) => claveDe(o) === claveDe(l)) !== i);
-  // Conceptos que ya tiene el mismo socio en el mismo mes.
-  const usadosDe = (l: Linea) =>
-    new Set(
-      lineas
-        .filter((o) => o.id !== l.id && o.concepto && socioDe(o) === socioDe(l) && mesDe(o) === mesDe(l))
-        .map((o) => o.concepto),
-    );
-  const usadosAtajo = new Set(
-    lineas
-      .filter((l) => l.concepto && !l.periodoId && socioDe(l) === ((variosSocios && socioAtajo) || socioId))
-      .filter((l) => !esConceptoConActividad(l.concepto) || !(l.id in actividadDe))
-      .map((l) => l.concepto),
-  );
   const sinConcepto = lineas.some((l) => !l.concepto && parseCOP(l.valor) > 0);
   const sinValor = lineas.some((l) => l.concepto && parseCOP(l.valor) === 0);
   // Desde el banco, el desglose debe cuadrar exacto con el movimiento.
   const faltaCuadrar = desdeExtracto && totalObjetivo > 0 && totalAsignado !== totalObjetivo;
   const motivoBloqueo = repetida
-    ? `${CONCEPTOS.find((c) => c.key === repetida.concepto)?.label ?? repetida.concepto}${
-        variosSocios ? ` de ${nombreSocio(socioDe(repetida))}` : ""
-      }${periodoDeLinea(repetida) ? ` de ${periodoDeLinea(repetida)!.nombre}` : ""} está repetido: déjalo en una sola línea o cámbiale el mes.`
+    ? `${CONCEPTOS.find((c) => c.key === repetida.concepto)?.label ?? repetida.concepto} de ${nombreSocio(
+        socioDe(repetida),
+      )}${periodoDeLinea(repetida) ? ` de ${periodoDeLinea(repetida)!.nombre}` : ""} está repetido: ${
+        variosSocios
+          ? "cámbiale el socio («¿De quién?») o el mes, o déjalo en una sola línea."
+          : "cámbiale el mes, o marca «Incluye a otros socios» si es de otra persona."
+      }`
     : sinConcepto
       ? "Elige el concepto de cada valor."
       : sinValor
@@ -541,12 +542,11 @@ export function RegistrarPagoModal({ open, onClose, onGuardado, preset, titulo }
                   key={l.id}
                   linea={l}
                   conceptos={conceptosValidos}
-                  usadosMismoSocio={usadosDe(l)}
                   repetida={!!repetida && claveDe(l) === claveDe(repetida)}
                   descuenta={signo(l.concepto) < 0}
                   esEgreso={esEgreso}
                   variosSocios={variosSocios}
-                  socios={sociosFiltrados.filter((s) => String(s.id) !== socioId)}
+                  socios={sociosLinea}
                   nombrePrincipal={socioSel?.nombre ?? "Socio elegido"}
                   periodos={listaPeriodos}
                   periodoGeneral={periodoPorId(periodoId)?.nombre ?? null}
@@ -568,9 +568,7 @@ export function RegistrarPagoModal({ open, onClose, onGuardado, preset, titulo }
               ))}
               {/* Atajos: agregan una línea con el concepto ya elegido. */}
               <div className="flex flex-wrap gap-1.5">
-                {conceptosValidos
-                  .filter((c) => !usadosAtajo.has(c.key))
-                  .map((c) => (
+                {conceptosValidos.map((c) => (
                     <button
                       key={c.key}
                       type="button"
