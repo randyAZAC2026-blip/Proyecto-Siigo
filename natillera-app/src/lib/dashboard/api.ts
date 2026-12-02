@@ -451,6 +451,8 @@ export interface HistorialSocio {
     tipo: "ingreso" | "egreso";
     valor: number;
     periodo: string | null;
+    /** Notas del pago; si empiezan por "PENDIENTE REVISAR" se marcan en el estado de cuenta. */
+    notas?: string | null;
   }[];
 }
 

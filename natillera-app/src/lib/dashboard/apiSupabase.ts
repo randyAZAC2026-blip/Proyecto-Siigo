@@ -740,7 +740,7 @@ async function socioById(id: number): Promise<HistorialSocio> {
   const historial = await q<any[]>(
     supabase
       .from("transacciones")
-      .select("id, fecha_pago, concepto, tipo, valor, periodo_id, periodos(nombre)")
+      .select("id, fecha_pago, concepto, tipo, valor, notas, periodo_id, periodos(nombre)")
       .eq("socio_id", id)
       .order("fecha_pago", { ascending: false }),
   );
@@ -768,6 +768,7 @@ async function socioById(id: number): Promise<HistorialSocio> {
       tipo: h.tipo,
       valor: h.valor,
       periodo: h.periodos?.nombre ?? null,
+      notas: h.notas ?? null,
     })),
   };
 }

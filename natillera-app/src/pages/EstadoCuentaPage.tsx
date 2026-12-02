@@ -263,7 +263,7 @@ export function EstadoCuentaPage({ onVolver: _onVolver, socioFijo }: { onVolver?
                 filtrado={historialFiltrado.length}
                 socio={detalle.data.socio}
               />
-              <HistorialTabla filas={historialFiltrado} />
+              <HistorialTabla filas={historialFiltrado} conMarcas={!socioFijo} />
             </>
           )}
         </div>
@@ -472,9 +472,30 @@ function ConceptoFiltros({
   );
 }
 
+/** Un pago queda "pendiente de revisar" cuando su nota empieza así. */
+function esPendienteRevisar(notas: string | null | undefined): boolean {
+  return (notas ?? "").trim().toUpperCase().startsWith("PENDIENTE REVISAR");
+}
+
+function MarcaPendiente({ notas }: { notas?: string | null }) {
+  if (!esPendienteRevisar(notas)) return null;
+  return (
+    <Badge
+      variant="secondary"
+      title={notas ?? undefined}
+      className="bg-[var(--color-warning)]/15 text-[var(--color-warning)] text-[10px]"
+    >
+      Pendiente revisar
+    </Badge>
+  );
+}
+
 function HistorialTabla({
   filas,
+  conMarcas,
 }: {
+  /** Solo la administración ve las marcas "pendiente revisar" (notas internas). */
+  conMarcas: boolean;
   filas: {
     id: number;
     fecha_pago: string | null;
@@ -482,14 +503,21 @@ function HistorialTabla({
     tipo: "ingreso" | "egreso";
     valor: number;
     periodo: string | null;
+    notas?: string | null;
   }[];
 }) {
+  const pendientes = conMarcas ? filas.filter((t) => esPendienteRevisar(t.notas)).length : 0;
   const entra = filas.filter((t) => t.tipo === "ingreso").reduce((n, t) => n + t.valor, 0);
   const sale = filas.filter((t) => t.tipo === "egreso").reduce((n, t) => n + t.valor, 0);
   return (
     <Card className="rounded-[var(--radius-card)] border-[var(--color-border)] shadow-[var(--shadow-card)]">
       <CardHeader className="pb-2">
         <CardTitle className="text-base">Movimientos</CardTitle>
+        {pendientes > 0 && (
+          <p className="text-xs font-medium text-[var(--color-warning)]">
+            {pendientes} {pendientes === 1 ? "movimiento pendiente" : "movimientos pendientes"} de revisar
+          </p>
+        )}
       </CardHeader>
       <CardContent>
         {/* En celular cada movimiento es una línea; la tabla aparece desde sm. */}
@@ -497,11 +525,17 @@ function HistorialTabla({
           {filas.map((t) => (
             <li key={t.id} className="flex items-center justify-between gap-3 py-2">
               <div className="min-w-0">
-                <div className="text-sm font-medium">{nombreConcepto(t.concepto)}</div>
+                <div className="flex flex-wrap items-center gap-1.5 text-sm font-medium">
+                  {nombreConcepto(t.concepto)}
+                  {conMarcas && <MarcaPendiente notas={t.notas} />}
+                </div>
                 <div className="text-xs text-[var(--color-muted)]">
                   {t.fecha_pago ?? "sin fecha"}
                   {t.periodo ? ` · ${t.periodo}` : ""}
                 </div>
+                {conMarcas && esPendienteRevisar(t.notas) && (
+                  <div className="text-[11px] text-[var(--color-warning)]">{t.notas}</div>
+                )}
               </div>
               <span
                 className={`shrink-0 text-sm font-semibold tabular-nums ${
@@ -532,7 +566,12 @@ function HistorialTabla({
               <TableRow key={t.id}>
                 <TableCell className="text-xs">{t.fecha_pago ?? "—"}</TableCell>
                 <TableCell className="text-xs">{t.periodo ?? "—"}</TableCell>
-                <TableCell className="text-xs font-medium">{nombreConcepto(t.concepto)}</TableCell>
+                <TableCell className="text-xs font-medium">
+                  <span className="inline-flex flex-wrap items-center gap-1.5">
+                    {nombreConcepto(t.concepto)}
+                    {conMarcas && <MarcaPendiente notas={t.notas} />}
+                  </span>
+                </TableCell>
                 <TableCell className="text-center">
                   <Badge
                     variant="secondary"
