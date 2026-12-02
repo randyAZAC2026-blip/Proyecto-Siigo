@@ -13,7 +13,8 @@ WITH per AS (
          make_date(CASE WHEN p.orden = 1 THEN 2025 ELSE 2026 END,
                    CASE WHEN p.orden = 1 THEN 12 ELSE p.orden - 1 END, 1) AS mes
     FROM public.periodos p
-   WHERE EXISTS (SELECT 1 FROM public.transacciones t WHERE t.concepto = 'RIFA_CHANCE' AND t.periodo_id = p.id)
+   WHERE p.orden <> 1  -- no hubo rifa polla en diciembre 2025: el ciclo va de enero a noviembre
+     AND EXISTS (SELECT 1 FROM public.transacciones t WHERE t.concepto = 'RIFA_CHANCE' AND t.periodo_id = p.id)
 )
 INSERT INTO public.actividades (nombre, tipo, descripcion, fecha_evento, valor_boleta, premios, estado, notas)
 SELECT 'Rifa polla ' || lower(per.nombre) || ' ' || to_char(per.mes, 'YYYY'),
