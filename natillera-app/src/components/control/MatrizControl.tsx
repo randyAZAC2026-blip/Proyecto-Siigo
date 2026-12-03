@@ -44,11 +44,11 @@ export function MatrizControl({
 
   const celda = (f: FilaControl, mes: string, c: ColumnaControl, i: number) => {
     const v = valorDe(f, c.concepto, mes);
-    const clases = `${i === 0 ? borde : ""} px-1 text-right text-[11px] tabular-nums ${v > 0 ? c.tono : ""}`;
+    const clases = `${i === 0 ? borde : ""} px-0.5 text-right text-[10.5px] tabular-nums ${v > 0 ? c.tono : ""}`;
     if (!c.clicable) {
       return (
         <TableCell key={c.concepto} className={clases}>
-          <div className="min-w-[3.75rem]">{miles(v)}</div>
+          <div className="min-w-[2.5rem]">{miles(v)}</div>
         </TableCell>
       );
     }
@@ -58,7 +58,7 @@ export function MatrizControl({
           type="button"
           onClick={() => onCelda(f.socio_id, mes, c.concepto, v)}
           title={`${c.nombre} · ${f.nombre} · ${mes}${v > 0 ? ` · ${formatCOP(v)}` : " · sin pago"}`}
-          className="h-7 w-full min-w-[3.75rem] rounded px-1 text-right hover:ring-1 hover:ring-[var(--color-primary)]/50"
+          className="h-7 w-full min-w-[2.5rem] rounded px-0.5 text-right hover:ring-1 hover:ring-[var(--color-primary)]/50"
         >
           {miles(v)}
         </button>
@@ -74,7 +74,7 @@ export function MatrizControl({
         </CardTitle>
         <CardDescription>{descripcion}</CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="px-3 sm:px-4">
         <Table>
           <TableHeader>
             <TableRow>
@@ -117,7 +117,7 @@ export function MatrizControl({
             {filas.map((f) => (
               <TableRow key={f.socio_id}>
                 <TableCell
-                  className="sticky left-0 z-10 max-w-[11rem] truncate bg-[var(--color-surface)] text-xs font-medium"
+                  className="sticky left-0 z-10 max-w-[8rem] min-[2200px]:max-w-[14rem] truncate bg-[var(--color-surface)] text-xs font-medium"
                   title={f.nombre}
                 >
                   {f.nombre}
@@ -158,20 +158,20 @@ export function MatrizControl({
                     {columnas.map((c, i) => (
                       <TableCell
                         key={c.concepto}
-                        className={`${i === 0 ? borde : ""} px-1 text-right text-[11px] tabular-nums`}
+                        className={`${i === 0 ? borde : ""} px-0.5 text-right text-[10px] tabular-nums`}
                       >
-                        <div className="min-w-[3.75rem]">{miles(totalMes(filas, c.concepto, m.nombre))}</div>
+                        <div className="min-w-[2.5rem]">{miles(totalMes(filas, c.concepto, m.nombre))}</div>
                       </TableCell>
                     ))}
                   </Fragment>
                 ))}
                 {columnas.map((c, i) => (
                   <TableCell key={c.concepto} className={`${i === 0 ? borde : ""} px-1 text-right text-xs tabular-nums`}>
-                    {formatCOP(totalConcepto(filas, c.concepto))}
+                    {miles(totalConcepto(filas, c.concepto))}
                   </TableCell>
                 ))}
                 {totalCombinado && (
-                  <TableCell className={`${borde} px-1 text-right text-xs tabular-nums`}>{formatCOP(totalGeneral)}</TableCell>
+                  <TableCell className={`${borde} px-1 text-right text-xs tabular-nums`}>{miles(totalGeneral)}</TableCell>
                 )}
               </TableRow>
             )}
