@@ -901,6 +901,7 @@ const apiHttp = {
   pagosDeCelda: (_socioId: number, _concepto: string, _periodoId: number): Promise<PagoCelda[]> => soloNube(),
   repartirPago: (_id: number, _lineas: LineaReparto[]): Promise<{ ok: true; transacciones: number[] }> => soloNube(),
   ahorrosBloqueados: (): Promise<AhorroBloqueado[]> => soloNube(),
+  sociosConPrestamoActivo: (_ids: number[]): Promise<number[]> => soloNube(),
   bloquearAhorro: (
     _socioId: number,
     _ids: number[] | null,

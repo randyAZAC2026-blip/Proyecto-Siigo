@@ -229,6 +229,25 @@ export function RegistrarPagoModal({ open, onClose, onGuardado, preset, titulo }
   const sinValor = lineas.some((l) => l.concepto && parseCOP(l.valor) === 0);
   // Desde el banco, el desglose debe cuadrar exacto con el movimiento.
   const faltaCuadrar = desdeExtracto && totalObjetivo > 0 && totalAsignado !== totalObjetivo;
+  // Abonos e intereses: su socio debe tener un préstamo activo (o uno nuevo en este pago).
+  const esPagoPrestamo = (c: string) => c === "ABONO_PRESTAMO" || c === "INTERESES_PRESTAMO";
+  const conPrestamoNuevo = new Set(lineas.filter((l) => l.concepto === "PRESTAMO").map((l) => socioDe(l)));
+  const idsPagoPrestamo = [
+    ...new Set(
+      lineas
+        .filter((l) => l.transaccionId == null && esPagoPrestamo(l.concepto) && socioDe(l) && !conPrestamoNuevo.has(socioDe(l)))
+        .map((l) => socioDe(l)),
+    ),
+  ].sort();
+  const conPrestamoActivo = useApi(
+    () => (USA_SUPABASE && idsPagoPrestamo.length > 0 ? api.sociosConPrestamoActivo(idsPagoPrestamo.map(Number)) : Promise.resolve(null)),
+    [idsPagoPrestamo.join(",")],
+  );
+  const sinPrestamo = conPrestamoActivo.data
+    ? idsPagoPrestamo.find((id) => !conPrestamoActivo.data!.includes(Number(id)))
+    : undefined;
+  const lineaSinPrestamo = sinPrestamo ? lineas.find((l) => esPagoPrestamo(l.concepto) && socioDe(l) === sinPrestamo) : undefined;
+
   const motivoBloqueo = repetida
     ? `${CONCEPTOS.find((c) => c.key === repetida.concepto)?.label ?? repetida.concepto} de ${nombreSocio(
         socioDe(repetida),
@@ -237,7 +256,11 @@ export function RegistrarPagoModal({ open, onClose, onGuardado, preset, titulo }
           ? "cámbiale el socio («¿De quién?») o el mes, o déjalo en una sola línea."
           : "cámbiale el mes, o marca «Incluye a otros socios» si es de otra persona."
       }`
-    : sinConcepto
+    : lineaSinPrestamo
+      ? `${nombreSocio(sinPrestamo!)} no tiene un préstamo activo al cual aplicar ${
+          lineaSinPrestamo.concepto === "ABONO_PRESTAMO" ? "el abono" : "los intereses"
+        }: regístralo en Préstamos o cambia el concepto.`
+      : sinConcepto
       ? "Elige el concepto de cada valor."
       : sinValor
         ? "Escribe el valor de cada concepto o quita la línea."

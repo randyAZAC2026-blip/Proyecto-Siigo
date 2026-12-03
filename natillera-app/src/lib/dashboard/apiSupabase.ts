@@ -1132,9 +1132,44 @@ interface ResultadoConciliacion {
 
 async function conciliarExtracto(extracto_id: number, lineas: LineaConciliacion[]) {
   requireSupabaseEnv();
-  return q<ResultadoConciliacion>(
-    supabase.rpc("natillera_conciliar_extracto", { p_extracto_id: extracto_id, p_lineas: lineas }),
+  const { data, error } = await supabase.rpc("natillera_conciliar_extracto", {
+    p_extracto_id: extracto_id,
+    p_lineas: lineas,
+  });
+  if (error) throw new Error(await explicarErrorPrestamo(error.message, lineas));
+  return data as ResultadoConciliacion;
+}
+
+/**
+ * La base dice "Línea N: el socio no tiene un préstamo activo…" sin decir quién.
+ * Las líneas se numeran como las procesa la base: primero los préstamos, luego
+ * el resto en su orden. Se reescribe con el nombre del socio.
+ */
+async function explicarErrorPrestamo(mensaje: string, lineas: LineaConciliacion[]): Promise<string> {
+  const m = /Línea (\d+): el socio no tiene un préstamo activo al cual aplicar (.+)$/.exec(mensaje);
+  if (!m) return mensaje;
+  const esPrestamo = (l: LineaConciliacion) => ("concepto" in l ? String(l.concepto ?? "").toUpperCase() : "") === "PRESTAMO";
+  const orden = lineas
+    .map((l, i) => ({ l, i }))
+    .sort((a, b) => Number(esPrestamo(b.l)) - Number(esPrestamo(a.l)) || a.i - b.i);
+  const linea = orden[Number(m[1]) - 1]?.l;
+  const socioId = linea && "socio_id" in linea ? linea.socio_id : null;
+  let nombre = "El socio";
+  if (socioId) {
+    const { data } = await supabase.from("socios").select("nombre").eq("id", socioId).limit(1).single();
+    if (data?.nombre) nombre = data.nombre;
+  }
+  return `${nombre} no tiene un préstamo activo al cual aplicar ${m[2]}: regístralo en Préstamos o cambia el concepto.`;
+}
+
+/** De estos socios, cuáles tienen un préstamo activo (a su nombre). */
+async function sociosConPrestamoActivo(ids: number[]): Promise<number[]> {
+  requireSupabaseEnv();
+  if (ids.length === 0) return [];
+  const filas = await q<{ socio_id: number }[]>(
+    supabase.from("prestamos").select("socio_id").eq("estado", "activo").in("socio_id", ids),
   );
+  return [...new Set(filas.map((f) => f.socio_id))];
 }
 
 /** Trae todas las filas de una consulta en páginas de 1000 (tope de la API). */
@@ -1441,6 +1476,24 @@ async function crearTransaccion(t: NuevaTransaccion) {
       },
     ]);
     return r.creadas[0];
+  }
+  // Abono o intereses sin banco: se aplican al préstamo con las reglas de Banco.
+  if (t.concepto === "ABONO_PRESTAMO" || t.concepto === "INTERESES_PRESTAMO") {
+    const { data, error } = await supabase.rpc("natillera_pago_prestamo", {
+      p_socio_id: t.socio_id,
+      p_concepto: t.concepto,
+      p_valor: t.valor,
+      p_fecha: t.fecha_pago ?? null,
+      p_periodo_id: t.periodo_id ?? null,
+      p_notas: t.notas ?? null,
+    });
+    if (error) {
+      if (/natillera_pago_prestamo/.test(error.message) && /(find|exist)/i.test(error.message)) {
+        throw new Error("Falta correr en Supabase el archivo supabase-pago-prestamo-sin-banco.sql para registrar abonos e intereses sin banco.");
+      }
+      throw new Error(error.message);
+    }
+    return data as { id: number; socio_id: number; concepto: string; tipo: string; valor: number };
   }
   const fila_origen = -Date.now();
   const { data, error } = await supabase
@@ -1969,6 +2022,7 @@ export const apiSupabase = {
   matrizConcepto,
   pagosDeCelda,
   repartirPago,
+  sociosConPrestamoActivo,
   ahorrosBloqueados,
   bloquearAhorro,
   validacionMensual,
