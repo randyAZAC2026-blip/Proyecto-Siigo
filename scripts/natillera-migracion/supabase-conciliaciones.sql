@@ -12,7 +12,7 @@
 --   2. vw_extracto_estado: estado de cada movimiento
 --      (pendiente / parcial / conciliado / excedido / personal).
 --   3. natillera_importar_extracto(): importa en bloque y omite duplicados.
---      (Versión vigente: supabase-importar-sin-saldo.sql — duplicados sin mirar el saldo.)
+--      (Versión vigente: supabase-banco-duplicados.sql — fecha, monto, descripción, cuenta y saldo.)
 --   4. natillera_conciliar_extracto(): crea/vincula pagos y los une al
 --      movimiento en una sola transacción (todo o nada).
 --   5. natillera_desconciliar_extracto(): quita uniones.

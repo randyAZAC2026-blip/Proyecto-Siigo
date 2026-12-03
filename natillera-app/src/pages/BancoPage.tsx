@@ -8,6 +8,7 @@ import {
   PlusCircle,
   RefreshCw,
   Trash2,
+  CopyX,
   Sparkles,
   ListChecks,
   WandSparkles,
@@ -46,6 +47,7 @@ import {
 import { AgregarMovimientoModal } from "@/components/dashboard/AgregarMovimientoModal";
 import { ImportarExtractoModal } from "@/components/dashboard/ImportarExtractoModal";
 import { BorrarRangoModal } from "@/components/dashboard/BorrarRangoModal";
+import { DuplicadosBancoModal } from "@/components/dashboard/DuplicadosBancoModal";
 import { DesgloseExtractoModal } from "@/components/dashboard/DesgloseExtractoModal";
 import { DescargarExtractosButton } from "@/components/dashboard/DescargarExtractosButton";
 
@@ -65,6 +67,7 @@ export function BancoPage({ onVolver }: { onVolver: () => void }) {
   const [modalAgregar, setModalAgregar] = useState(false);
   const [modalImportar, setModalImportar] = useState(false);
   const [modalBorrar, setModalBorrar] = useState(false);
+  const [modalDuplicados, setModalDuplicados] = useState(false);
   const [modalSugerencias, setModalSugerencias] = useState(false);
   const [modalReglas, setModalReglas] = useState(false);
   // Sugerencias de la IA: la ventana sigue montada (y conserva su lista)
@@ -183,6 +186,10 @@ export function BancoPage({ onVolver }: { onVolver: () => void }) {
           >
             <Trash2 className="size-4" />
             Borrar por fecha
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => setModalDuplicados(true)} className="gap-1">
+            <CopyX className="size-4" />
+            Revisar duplicados
           </Button>
           <Button variant="ghost" size="sm" onClick={onVolver}>
             ← Volver
@@ -448,6 +455,16 @@ export function BancoPage({ onVolver }: { onVolver: () => void }) {
           bancosQ.reload();
         }}
       />
+
+      {modalDuplicados && (
+        <DuplicadosBancoModal
+          onClose={() => setModalDuplicados(false)}
+          onBorrados={() => {
+            reload();
+            bancosQ.reload();
+          }}
+        />
+      )}
     </div>
   );
 }

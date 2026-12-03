@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/table";
 import { formatCOP } from "@/lib/natillera/format";
 import { api } from "@/lib/dashboard/api";
+import { repetidasEnArchivo } from "@/lib/natillera/duplicadosBanco";
 
 interface Fila {
   fecha: string | null;
@@ -95,6 +96,10 @@ export function ImportarExtractoModal({ open, onClose, onImportado }: Props) {
   const [archivoNombre, setArchivoNombre] = useState<string>("");
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Filas idénticas dentro del archivo: por defecto entra una sola; si de verdad
+  // son pagos distintos, se marcan " #2", " #3" para que entren todas.
+  const [importarRepetidas, setImportarRepetidas] = useState(false);
+  const repetidas = repetidasEnArchivo(filas);
   const [resultado, setResultado] = useState<{
     insertados: number;
     duplicados: number;
@@ -107,6 +112,7 @@ export function ImportarExtractoModal({ open, onClose, onImportado }: Props) {
     setArchivoNombre("");
     setError(null);
     setResultado(null);
+    setImportarRepetidas(false);
     if (fileRef.current) fileRef.current.value = "";
   }
 
@@ -175,11 +181,18 @@ export function ImportarExtractoModal({ open, onClose, onImportado }: Props) {
     setCargando(true);
     setError(null);
     try {
+      const vezDe = new Map(repetidas.map((r) => [r.indice, r.vez]));
+      // Sin marcar "son pagos distintos", las repetidas ni se envían (así no
+      // entran aunque la base aún tenga el importador anterior).
+      const aEnviar = filas
+        .map((f, i) => ({ f, i }))
+        .filter(({ i }) => importarRepetidas || !vezDe.has(i));
       const r = await api.importarExtracto(
         banco,
-        filas.map((f) => ({
+        aEnviar.map(({ f, i }) => ({
           fecha: f.fecha,
-          descripcion: f.descripcion,
+          descripcion:
+            importarRepetidas && vezDe.has(i) ? `${f.descripcion ?? ""} #${vezDe.get(i)}`.trim() : f.descripcion,
           dependencia: f.dependencia,
           monto: f.monto,
           saldo_cuenta: f.saldo,
@@ -204,7 +217,7 @@ export function ImportarExtractoModal({ open, onClose, onImportado }: Props) {
         }
       }}
     >
-      <DialogContent className="max-w-3xl max-h-[92vh] overflow-y-auto">
+      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <FileSpreadsheet className="size-5 text-[var(--color-primary)]" />
@@ -213,7 +226,7 @@ export function ImportarExtractoModal({ open, onClose, onImportado }: Props) {
           <DialogDescription>
             Descarga tu extracto de Bancolombia en Excel/CSV y súbelo aquí. Se
             detectan las columnas Fecha, Descripción, Monto y Saldo automáticamente.
-            Los movimientos que ya estaban (misma fecha, monto, saldo y descripción) se
+            Los movimientos que ya estaban (misma fecha, monto, descripción y cuenta) se
             omiten, así que puedes volver a subir un extracto sin duplicar nada.
           </DialogDescription>
         </DialogHeader>
@@ -294,6 +307,36 @@ export function ImportarExtractoModal({ open, onClose, onImportado }: Props) {
               <div className="text-xs text-[var(--color-muted)]">
                 Previsualizando <strong>{filas.length}</strong> filas del archivo.
               </div>
+              {repetidas.length > 0 && (
+                <div className="space-y-2 rounded-md border border-[var(--color-warning)]/40 bg-[var(--color-warning)]/10 p-3 text-xs">
+                  <p className="flex items-start gap-1.5 font-medium text-[#7a5418]">
+                    <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
+                    El archivo trae {repetidas.length} fila(s) repetida(s): misma fecha, monto, descripción y cuenta.
+                    Se importa una sola de cada una.
+                  </p>
+                  <ul className="ml-5 list-disc text-[var(--color-text)]">
+                    {repetidas.slice(0, 8).map((r) => {
+                      const f = filas[r.indice];
+                      return (
+                        <li key={r.indice}>
+                          {f.fecha} · {formatCOP(f.monto)} · {f.descripcion ?? "sin descripción"}
+                          {f.dependencia ? ` · cuenta ${f.dependencia}` : ""}
+                        </li>
+                      );
+                    })}
+                    {repetidas.length > 8 && <li>… y {repetidas.length - 8} más</li>}
+                  </ul>
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={importarRepetidas}
+                      onChange={(e) => setImportarRepetidas(e.target.checked)}
+                      className="size-4"
+                    />
+                    Son pagos distintos: importarlas todas
+                  </label>
+                </div>
+              )}
               <div className="max-h-[300px] overflow-auto rounded-md border border-[var(--color-border)]">
                 <Table>
                   <TableHeader>
@@ -353,7 +396,7 @@ export function ImportarExtractoModal({ open, onClose, onImportado }: Props) {
             onClick={importar}
             className="bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)]"
           >
-            {cargando ? "Importando…" : `Importar ${filas.length} movimientos`}
+            {cargando ? "Importando…" : `Importar ${filas.length - (importarRepetidas ? 0 : repetidas.length)} movimientos`}
           </Button>
         </DialogFooter>
       </DialogContent>

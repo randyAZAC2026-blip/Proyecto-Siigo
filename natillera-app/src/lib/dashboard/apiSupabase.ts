@@ -70,6 +70,7 @@ import type {
 } from "./api";
 import { CONCEPTOS_VALIDACION, type ConceptoValidacion } from "./api";
 import { periodoPorCorte } from "./periodos";
+import type { MovimientoBanco } from "@/lib/natillera/duplicadosBanco";
 
 async function q<T>(builder: PromiseLike<{ data: T | null; error: { message: string } | null }>): Promise<T> {
   requireSupabaseEnv();
@@ -1162,6 +1163,65 @@ async function explicarErrorPrestamo(mensaje: string, lineas: LineaConciliacion[
   return `${nombre} no tiene un préstamo activo al cual aplicar ${m[2]}: regístralo en Préstamos o cambia el concepto.`;
 }
 
+/** Todos los movimientos del banco, para buscar duplicados. */
+async function movimientosParaDuplicados(): Promise<MovimientoBanco[]> {
+  requireSupabaseEnv();
+  type Fila = {
+    id: number;
+    banco: string;
+    fecha: string;
+    monto: number;
+    descripcion: string | null;
+    dependencia: string | null;
+    saldo_cuenta: number | null;
+    fila_origen: number | null;
+    transaccion_id: number | null;
+  };
+  const [movs, concs] = await Promise.all([
+    todasLasFilas<Fila>((desde, hasta) =>
+      supabase
+        .from("movimientos_banco")
+        .select("id, banco, fecha, monto, descripcion, dependencia, saldo_cuenta, fila_origen, transaccion_id")
+        .order("id")
+        .range(desde, hasta),
+    ),
+    todasLasFilas<{ extracto_id: number }>((desde, hasta) =>
+      supabase.from("conciliaciones").select("extracto_id").order("id").range(desde, hasta),
+    ),
+  ]);
+  const unidos = new Set(concs.map((c) => c.extracto_id));
+  return movs
+    .filter((m) => m.fecha)
+    .map((m) => ({
+      id: m.id,
+      banco: m.banco,
+      fecha: m.fecha,
+      monto: Number(m.monto),
+      descripcion: m.descripcion,
+      dependencia: m.dependencia,
+      saldo: m.saldo_cuenta == null ? null : Number(m.saldo_cuenta),
+      // fila_origen negativa = -microsegundos de la carga (importación desde la app).
+      cargado:
+        m.fila_origen != null && m.fila_origen < -1e12
+          ? new Date(-m.fila_origen / 1000).toLocaleString("es-CO", { dateStyle: "short", timeStyle: "short" })
+          : null,
+      unido: m.transaccion_id != null || unidos.has(m.id),
+    }));
+}
+
+/** Borra copias del banco (natillera_borrar_movimientos_duplicados). */
+async function borrarDuplicadosBanco(ids: number[]) {
+  requireSupabaseEnv();
+  const { data, error } = await supabase.rpc("natillera_borrar_movimientos_duplicados", { p_ids: ids });
+  if (error) {
+    if (/natillera_borrar_movimientos_duplicados/.test(error.message) && /(find|exist)/i.test(error.message)) {
+      throw new Error("Falta correr en Supabase el archivo supabase-banco-duplicados.sql para poder borrar duplicados.");
+    }
+    throw new Error(error.message);
+  }
+  return data as { borrados: number[]; omitidos: { id: number; motivo: string }[] };
+}
+
 /** De estos socios, cuáles tienen un préstamo activo (a su nombre). */
 async function sociosConPrestamoActivo(ids: number[]): Promise<number[]> {
   requireSupabaseEnv();
@@ -2023,6 +2083,8 @@ export const apiSupabase = {
   pagosDeCelda,
   repartirPago,
   sociosConPrestamoActivo,
+  movimientosParaDuplicados,
+  borrarDuplicadosBanco,
   ahorrosBloqueados,
   bloquearAhorro,
   validacionMensual,

@@ -1,3 +1,5 @@
+import type { MovimientoBanco } from "@/lib/natillera/duplicadosBanco";
+
 // Cliente HTTP tipado para la API de natillera-backend.
 
 const BASE = import.meta.env.VITE_NAT_API || "http://localhost:4000";
@@ -902,6 +904,9 @@ const apiHttp = {
   repartirPago: (_id: number, _lineas: LineaReparto[]): Promise<{ ok: true; transacciones: number[] }> => soloNube(),
   ahorrosBloqueados: (): Promise<AhorroBloqueado[]> => soloNube(),
   sociosConPrestamoActivo: (_ids: number[]): Promise<number[]> => soloNube(),
+  movimientosParaDuplicados: (): Promise<MovimientoBanco[]> => soloNube(),
+  borrarDuplicadosBanco: (_ids: number[]): Promise<{ borrados: number[]; omitidos: { id: number; motivo: string }[] }> =>
+    soloNube(),
   bloquearAhorro: (
     _socioId: number,
     _ids: number[] | null,

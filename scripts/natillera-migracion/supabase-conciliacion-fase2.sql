@@ -319,21 +319,29 @@ BEGIN
       FROM jsonb_array_elements(p_filas) WITH ORDINALITY AS e(f, ord)
   ), k AS (
     SELECT n.*,
-           -- Duplicados SIN mirar el saldo: unos extractos lo traen y otros no,
-           -- y el mismo movimiento no debe entrar dos veces por esa diferencia.
-           row_number() OVER (PARTITION BY fecha, monto, descripcion ORDER BY fila) AS rn,
+           -- Una fila es la misma que otra si coinciden fecha, monto, descripción,
+           -- cuenta de origen (dependencia) y saldo; si uno de los dos no trae
+           -- cuenta o saldo, ese dato no las diferencia. Así no entran dos veces
+           -- (aunque un archivo traiga saldo y otro no) y dos pagos iguales desde
+           -- cuentas distintas sí entran los dos.
+           row_number() OVER (PARTITION BY fecha, monto, descripcion, COALESCE(dependencia, ''), COALESCE(saldo::text, '')
+                              ORDER BY fila) AS rn,
            (SELECT count(*)
               FROM public.movimientos_banco b
              WHERE b.banco = p_banco
                AND b.fecha = n.fecha
                AND b.monto = n.monto
-               AND NULLIF(btrim(b.descripcion), '') IS NOT DISTINCT FROM n.descripcion) AS en_bd
+               AND NULLIF(btrim(b.descripcion), '') IS NOT DISTINCT FROM n.descripcion
+               AND (b.dependencia IS NOT DISTINCT FROM n.dependencia OR b.dependencia IS NULL OR n.dependencia IS NULL)
+               AND (b.saldo_cuenta IS NOT DISTINCT FROM n.saldo OR b.saldo_cuenta IS NULL OR n.saldo IS NULL)) AS en_bd
       FROM n
   ), ins AS (
     INSERT INTO public.movimientos_banco (banco, fecha, descripcion, monto, saldo_cuenta, detalle_origen, dependencia, fila_origen)
     SELECT p_banco, fecha, descripcion, monto, saldo, detalle, dependencia, v_base - fila
       FROM k
-     WHERE rn > en_bd   -- solo las que faltan: si el archivo trae 2 iguales y la base tiene 1, entra 1
+     -- Ni lo que ya está en la base, ni una fila repetida dentro del mismo archivo
+     -- (si de verdad son dos pagos iguales, la app marca la segunda con " #2").
+     WHERE rn = 1 AND en_bd = 0
     RETURNING id
   )
   SELECT array_agg(id) INTO v_ids FROM ins;
