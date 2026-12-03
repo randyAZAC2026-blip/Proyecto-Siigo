@@ -319,21 +319,21 @@ BEGIN
       FROM jsonb_array_elements(p_filas) WITH ORDINALITY AS e(f, ord)
   ), k AS (
     SELECT n.*,
-           row_number() OVER (PARTITION BY fecha, monto, saldo, descripcion ORDER BY fila) AS rn,
+           -- Duplicados SIN mirar el saldo: unos extractos lo traen y otros no,
+           -- y el mismo movimiento no debe entrar dos veces por esa diferencia.
+           row_number() OVER (PARTITION BY fecha, monto, descripcion ORDER BY fila) AS rn,
            (SELECT count(*)
               FROM public.movimientos_banco b
              WHERE b.banco = p_banco
                AND b.fecha = n.fecha
                AND b.monto = n.monto
-               AND b.saldo_cuenta IS NOT DISTINCT FROM n.saldo
                AND NULLIF(btrim(b.descripcion), '') IS NOT DISTINCT FROM n.descripcion) AS en_bd
       FROM n
   ), ins AS (
     INSERT INTO public.movimientos_banco (banco, fecha, descripcion, monto, saldo_cuenta, detalle_origen, dependencia, fila_origen)
     SELECT p_banco, fecha, descripcion, monto, saldo, detalle, dependencia, v_base - fila
       FROM k
-     WHERE (saldo IS NOT NULL AND rn = 1 AND en_bd = 0)
-        OR (saldo IS NULL     AND rn > en_bd)
+     WHERE rn > en_bd   -- solo las que faltan: si el archivo trae 2 iguales y la base tiene 1, entra 1
     RETURNING id
   )
   SELECT array_agg(id) INTO v_ids FROM ins;
