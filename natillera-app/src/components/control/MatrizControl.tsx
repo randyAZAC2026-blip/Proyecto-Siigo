@@ -45,7 +45,8 @@ export function MatrizControl({
   const celda = (f: FilaControl, mes: string, c: ColumnaControl, i: number) => {
     const v = valorDe(f, c.concepto, mes);
     const clases = `${i === 0 ? borde : ""} px-0.5 text-right text-[10.5px] tabular-nums ${v > 0 ? c.tono : ""}`;
-    if (!c.clicable) {
+    // Con valor: ver/corregir sus pagos. Vacía: registrar, si el concepto lo permite.
+    if (v === 0 && !c.registrable) {
       return (
         <TableCell key={c.concepto} className={clases}>
           <div className="min-w-[2.5rem]">{miles(v)}</div>
@@ -57,7 +58,7 @@ export function MatrizControl({
         <button
           type="button"
           onClick={() => onCelda(f.socio_id, mes, c.concepto, v)}
-          title={`${c.nombre} · ${f.nombre} · ${mes}${v > 0 ? ` · ${formatCOP(v)}` : " · sin pago"}`}
+          title={`${c.nombre} · ${f.nombre} · ${mes}${v > 0 ? ` · ${formatCOP(v)} · clic para ver o corregir` : " · sin pago: clic para registrar"}`}
           className="h-7 w-full min-w-[2.5rem] rounded px-0.5 text-right hover:ring-1 hover:ring-[var(--color-primary)]/50"
         >
           {miles(v)}

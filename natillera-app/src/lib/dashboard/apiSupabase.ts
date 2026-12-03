@@ -16,6 +16,8 @@ import type {
   Resumen,
   Socio,
   ConceptoMatriz,
+  LineaReparto,
+  PagoCelda,
   Matriz,
   MatrizPrestamos,
   ValidacionMensual,
@@ -501,6 +503,55 @@ async function matrizConcepto(concepto: ConceptoMatriz): Promise<Matriz> {
   const m = armarMatriz([...suma.values()]);
   // Todos los periodos, aunque no haya pagos (como en las vistas de la base).
   return { ...m, meses: ps.map((p) => ({ nombre: p.nombre, orden: p.orden })) };
+}
+
+/** Pagos de un socio en un concepto y mes, con su unión al banco y sus boletas. */
+async function pagosDeCelda(socioId: number, concepto: string, periodoId: number): Promise<PagoCelda[]> {
+  requireSupabaseEnv();
+  type Fila = {
+    id: number;
+    valor: number;
+    fecha_pago: string | null;
+    notas: string | null;
+    conciliaciones: { extracto_id: number; valor: number }[] | null;
+    actividad_boletas: { id: number }[] | null;
+  };
+  const filas = await q<Fila[]>(
+    supabase
+      .from("transacciones")
+      .select(
+        "id, valor, fecha_pago, notas, conciliaciones(extracto_id, valor), actividad_boletas!actividad_boletas_transaccion_id_fkey(id)",
+      )
+      .eq("socio_id", socioId)
+      .eq("concepto", concepto)
+      .eq("periodo_id", periodoId)
+      .order("fecha_pago")
+      .order("id"),
+  );
+  return filas.map((f) => ({
+    id: f.id,
+    valor: Number(f.valor),
+    fecha_pago: f.fecha_pago,
+    notas: f.notas,
+    banco: (f.conciliaciones ?? []).map((c) => ({ extracto_id: c.extracto_id, valor: Number(c.valor) })),
+    boletas: (f.actividad_boletas ?? []).length,
+  }));
+}
+
+/**
+ * Reparte, mueve, corrige o quita un pago (natillera_repartir_pago). La 1ª
+ * línea se queda con el pago; las demás crean pagos nuevos; sin líneas lo quita.
+ */
+async function repartirPago(id: number, lineas: LineaReparto[]) {
+  requireSupabaseEnv();
+  const { data, error } = await supabase.rpc("natillera_repartir_pago", { p_transaccion_id: id, p_lineas: lineas });
+  if (error) {
+    if (/natillera_repartir_pago/.test(error.message) && /(find|exist)/i.test(error.message)) {
+      throw new Error("Falta correr en Supabase el archivo supabase-repartir-pago.sql para poder repartir pagos.");
+    }
+    throw new Error(error.message);
+  }
+  return data as { ok: true; transacciones: number[] };
 }
 
 /**
@@ -1874,6 +1925,8 @@ export const apiSupabase = {
   matrizAhorro,
   matrizActividades,
   matrizConcepto,
+  pagosDeCelda,
+  repartirPago,
   validacionMensual,
   marcasValidacion,
   historialRegistrado,

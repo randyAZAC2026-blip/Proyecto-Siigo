@@ -10,8 +10,10 @@ export interface ColumnaControl {
   nombre: string;
   /** Clases de color de las celdas con valor. */
   tono: string;
-  /** Si al hacer clic se abre "Registrar pago" con ese concepto. */
-  clicable: boolean;
+  /** En una celda vacía, el clic abre "Registrar pago" con ese concepto. */
+  registrable: boolean;
+  /** Sus pagos se pueden repartir, mover o quitar desde la celda. */
+  editable: boolean;
 }
 
 /** Un socio con sus valores por concepto y mes. */

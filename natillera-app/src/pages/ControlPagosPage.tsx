@@ -7,6 +7,7 @@ import { formatCOPCompacto } from "@/lib/natillera/format";
 import { InformeLayout } from "@/components/informes/InformeLayout";
 import type { ItemResumen } from "@/components/informes/ResumenInforme";
 import { MatrizControl } from "@/components/control/MatrizControl";
+import { PagosCeldaModal } from "@/components/control/PagosCeldaModal";
 import { RegistrarPagoModal, type PagoPreset } from "@/components/dashboard/RegistrarPagoModal";
 import {
   hojaControl,
@@ -21,6 +22,7 @@ type Pestana = "ahorro" | "actividades" | "prestamos";
 const VERDE = "bg-[var(--color-success)]/15 text-[#2e6b4c]";
 const AMBAR = "bg-[var(--color-warning)]/15 text-[#7a5418]";
 const ROJO = "bg-[var(--color-destructive)]/10 text-[#8a2f28]";
+const AZUL = "bg-[var(--color-primary)]/10 text-[var(--color-primary)]";
 
 const PESTANAS: Record<
   Pestana,
@@ -31,8 +33,8 @@ const PESTANAS: Record<
     titulo: "Ahorro y rifa chance",
     descripcion: "Cada mes: ahorro (A) y rifa chance (R). En blanco: sin pago. Clic en una celda para registrar el pago de ese mes.",
     columnas: [
-      { concepto: "AHORRO", letra: "A", nombre: "Ahorro", tono: VERDE, clicable: true },
-      { concepto: "RIFA_CHANCE", letra: "R", nombre: "Rifa chance", tono: AMBAR, clicable: true },
+      { concepto: "AHORRO", letra: "A", nombre: "Ahorro", tono: VERDE, registrable: true, editable: true },
+      { concepto: "RIFA_CHANCE", letra: "R", nombre: "Rifa chance", tono: AMBAR, registrable: true, editable: true },
     ],
     totalCombinado: true,
   },
@@ -40,17 +42,18 @@ const PESTANAS: Record<
     etiqueta: "Actividades",
     titulo: "Actividades",
     descripcion: "Lo pagado en actividades, en el mes de cada actividad. Clic en una celda para registrar un pago.",
-    columnas: [{ concepto: "ACTIVIDADES", letra: "Act", nombre: "Actividades", tono: VERDE, clicable: true }],
+    columnas: [{ concepto: "ACTIVIDADES", letra: "Act", nombre: "Actividades", tono: VERDE, registrable: true, editable: true }],
     totalCombinado: false,
   },
   prestamos: {
     etiqueta: "Préstamos / Intereses",
-    titulo: "Préstamos e intereses",
+    titulo: "Préstamos, abonos e intereses",
     descripcion:
-      "Cada mes: préstamo entregado (P) e intereses pagados (I). Los préstamos se crean en Préstamos; clic en I para registrar intereses.",
+      "Cada mes: préstamo entregado (P), abono a capital (Ab) e intereses pagados (I). Los préstamos se crean en Préstamos; clic en una celda vacía de Ab o I para registrar.",
     columnas: [
-      { concepto: "PRESTAMO", letra: "P", nombre: "Préstamo", tono: ROJO, clicable: false },
-      { concepto: "INTERESES_PRESTAMO", letra: "I", nombre: "Intereses", tono: VERDE, clicable: true },
+      { concepto: "PRESTAMO", letra: "P", nombre: "Préstamo", tono: ROJO, registrable: false, editable: false },
+      { concepto: "ABONO_PRESTAMO", letra: "Ab", nombre: "Abono capital", tono: AZUL, registrable: true, editable: false },
+      { concepto: "INTERESES_PRESTAMO", letra: "I", nombre: "Intereses", tono: VERDE, registrable: true, editable: false },
     ],
     totalCombinado: false,
   },
@@ -65,6 +68,7 @@ export function ControlPagosPage({ onVolver: _onVolver }: { onVolver?: () => voi
   const [pestana, setPestana] = useState<Pestana>("ahorro");
   const [busqueda, setBusqueda] = useState("");
   const [preset, setPreset] = useState<PagoPreset | null>(null);
+  const [celda, setCelda] = useState<{ socioId: number; mes: string; concepto: string } | null>(null);
 
   const socios = useApi(() => api.socios(), []);
   const periodos = useApi(() => api.periodos(), []);
@@ -75,11 +79,12 @@ export function ControlPagosPage({ onVolver: _onVolver }: { onVolver?: () => voi
         api.matrizConcepto("RIFA_CHANCE"),
         api.matrizActividades(),
         api.matrizConcepto("PRESTAMO"),
+        api.matrizConcepto("ABONO_PRESTAMO"),
         api.matrizConcepto("INTERESES_PRESTAMO"),
       ]),
     [],
   );
-  const [ahorro, rifa, actividades, prestamo, intereses] = datos.data ?? [];
+  const [ahorro, rifa, actividades, prestamo, abonos, intereses] = datos.data ?? [];
   const meses = ahorro?.meses ?? [];
 
   const sociosPorId = useMemo(() => new Map<number, Socio>((socios.data ?? []).map((s) => [s.id, s])), [socios.data]);
@@ -106,12 +111,13 @@ export function ControlPagosPage({ onVolver: _onVolver }: { onVolver?: () => voi
       prestamos: unirMatrices(
         [
           { concepto: "PRESTAMO", matriz: prestamo },
+          { concepto: "ABONO_PRESTAMO", matriz: abonos },
           { concepto: "INTERESES_PRESTAMO", matriz: intereses },
         ],
         (id, con) => persona(id) && con,
       ),
     };
-  }, [ahorro, rifa, actividades, prestamo, intereses, sociosPorId]);
+  }, [ahorro, rifa, actividades, prestamo, abonos, intereses, sociosPorId]);
 
   const config = PESTANAS[pestana];
   const filas = useMemo(() => {
@@ -133,19 +139,36 @@ export function ControlPagosPage({ onVolver: _onVolver }: { onVolver?: () => voi
     if (pestana === "actividades") return [{ label: "Total actividades", valor: formatCOPCompacto(t("ACTIVIDADES")) }, nSocios];
     return [
       { label: "Prestado", valor: formatCOPCompacto(t("PRESTAMO")) },
+      { label: "Abonado a capital", valor: formatCOPCompacto(t("ABONO_PRESTAMO")) },
       { label: "Intereses pagados", valor: formatCOPCompacto(t("INTERESES_PRESTAMO")) },
       { label: "Socios con préstamo", valor: String(tablas.prestamos.length) },
     ];
   })();
 
+  // Socios para repartir un pago: personas, activos primero en orden alfabético.
+  const sociosReparto = useMemo(
+    () =>
+      (socios.data ?? [])
+        .filter((s) => s.tipo === "persona")
+        .sort((a, b) => Number(a.estado === "inactivo") - Number(b.estado === "inactivo") || a.nombre.localeCompare(b.nombre, "es")),
+    [socios.data],
+  );
+  const columnaDe = (concepto: string) => config.columnas.find((c) => c.concepto === concepto);
+
+  /** Con valor: ver y corregir sus pagos. Vacía: registrar un pago nuevo. */
   function abrirCelda(socioId: number, mes: string, concepto: string, valorActual: number) {
+    if (valorActual > 0) setCelda({ socioId, mes, concepto });
+    else registrar(socioId, mes, concepto);
+  }
+
+  function registrar(socioId: number, mes: string, concepto: string) {
     const periodo = periodoPorNombre.get(mes);
     const socio = sociosPorId.get(socioId);
-    const nombre = config.columnas.find((c) => c.concepto === concepto)?.nombre ?? concepto;
+    const nombre = columnaDe(concepto)?.nombre ?? concepto;
     setPreset({
       socio_id: socioId,
       concepto,
-      valor: valorActual > 0 ? valorActual : concepto === "AHORRO" ? socio?.cuota_sostenimiento ?? 0 : 0,
+      valor: concepto === "AHORRO" ? socio?.cuota_sostenimiento ?? 0 : 0,
       periodo_id: periodo?.id ?? null,
       fecha_pago: periodo?.fecha_corte_ahorro ?? new Date().toISOString().slice(0, 10),
       origen_contexto: `Control de pagos · ${nombre} · ${socio?.nombre ?? ""} · ${mes}`,
@@ -208,6 +231,24 @@ export function ControlPagosPage({ onVolver: _onVolver }: { onVolver?: () => voi
         totalCombinado={config.totalCombinado}
         onCelda={abrirCelda}
       />
+      {celda && periodoPorNombre.get(celda.mes) && (
+        <PagosCeldaModal
+          socio={{ id: celda.socioId, nombre: sociosPorId.get(celda.socioId)?.nombre ?? "" }}
+          concepto={celda.concepto}
+          nombreConcepto={columnaDe(celda.concepto)?.nombre ?? celda.concepto}
+          periodo={periodoPorNombre.get(celda.mes)!}
+          editable={columnaDe(celda.concepto)?.editable ?? false}
+          registrable={columnaDe(celda.concepto)?.registrable ?? false}
+          socios={sociosReparto}
+          periodos={periodos.data ?? []}
+          onCerrar={() => setCelda(null)}
+          onCambio={() => datos.reload()}
+          onRegistrar={() => {
+            setCelda(null);
+            registrar(celda.socioId, celda.mes, celda.concepto);
+          }}
+        />
+      )}
       {preset && (
         <RegistrarPagoModal
           open

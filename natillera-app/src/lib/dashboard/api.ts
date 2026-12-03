@@ -399,7 +399,26 @@ export interface MarcaValidacion {
 }
 
 /** Conceptos que se arman como matriz socio × mes desde las transacciones. */
-export type ConceptoMatriz = "RIFA_CHANCE" | "PRESTAMO" | "INTERESES_PRESTAMO";
+export type ConceptoMatriz = "RIFA_CHANCE" | "PRESTAMO" | "ABONO_PRESTAMO" | "INTERESES_PRESTAMO";
+
+/** Un pago dentro de una celda de Control de pagos (socio · concepto · mes). */
+export interface PagoCelda {
+  id: number;
+  valor: number;
+  fecha_pago: string | null;
+  notas: string | null;
+  /** Uniones con movimientos del banco. */
+  banco: { extracto_id: number; valor: number }[];
+  /** Boletas de actividades/rifa pagadas con este pago. */
+  boletas: number;
+}
+
+/** Una parte del pago al repartirlo: a quién, de qué mes y cuánto. */
+export interface LineaReparto {
+  socio_id: number;
+  periodo_id: number | null;
+  valor: number;
+}
 
 export interface Matriz {
   meses: { nombre: string; orden: number }[];
@@ -867,6 +886,8 @@ const apiHttp = {
   matrizAhorro: () => get<Matriz>("/api/matriz-ahorro"),
   matrizActividades: () => get<Matriz>("/api/matriz-actividades"),
   matrizConcepto: (_concepto: ConceptoMatriz): Promise<Matriz> => soloNube(),
+  pagosDeCelda: (_socioId: number, _concepto: string, _periodoId: number): Promise<PagoCelda[]> => soloNube(),
+  repartirPago: (_id: number, _lineas: LineaReparto[]): Promise<{ ok: true; transacciones: number[] }> => soloNube(),
   validacionMensual: (_socioId: number | null): Promise<ValidacionMensual> => soloNube(),
   marcasValidacion: (_socioId: number): Promise<MarcaValidacion[]> => soloNube(),
   historialRegistrado: (_socioId: number): Promise<HistorialRegistrado> => soloNube(),
