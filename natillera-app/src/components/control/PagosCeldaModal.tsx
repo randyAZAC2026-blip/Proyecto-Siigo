@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AlertCircle, Landmark, Plus, Shuffle, Ticket, Trash2 } from "lucide-react";
+import { AlertCircle, Landmark, Lock, LockOpen, Plus, Shuffle, Ticket, Trash2 } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { api, type LineaReparto, type Periodo, type Socio } from "@/lib/dashboard/api";
@@ -7,11 +7,13 @@ import { useApi } from "@/lib/dashboard/useApi";
 import { formatCOP, formatFechaCorta } from "@/lib/natillera/format";
 import { mesLargo } from "@/lib/natillera/controlPagos";
 import { RepartirPagoForm } from "@/components/control/RepartirPagoForm";
+import { BloqueoAhorroSocio } from "@/components/control/BloqueoAhorroSocio";
 
 /**
  * Los pagos de una celda de Control de pagos (socio · concepto · mes). En
  * ahorro, rifa y actividades cada pago se puede repartir entre socios o meses,
- * mover a otro socio, corregir su valor o quitar.
+ * mover a otro socio, corregir su valor o quitar. Los de ahorro además se
+ * pueden bloquear (siguen a la vista pero no suman), uno a uno o todos los del socio.
  */
 export function PagosCeldaModal({
   socio,
@@ -25,6 +27,7 @@ export function PagosCeldaModal({
   onCerrar,
   onCambio,
   onRegistrar,
+  ahorroSocio,
 }: {
   socio: { id: number; nombre: string };
   concepto: string;
@@ -38,6 +41,8 @@ export function PagosCeldaModal({
   /** Algo cambió: recargar las tablas. */
   onCambio: () => void;
   onRegistrar: () => void;
+  /** Solo en ahorro: lo que suma el socio y lo que tiene bloqueado (para "bloquear todo"). */
+  ahorroSocio?: { queSuma: number; bloqueado: { pagos: number; valor: number } };
 }) {
   const pagos = useApi(() => api.pagosDeCelda(socio.id, concepto, periodo.id), [socio.id, concepto, periodo.id]);
   const [editando, setEditando] = useState<number | null>(null);
@@ -45,13 +50,32 @@ export function PagosCeldaModal({
   const [error, setError] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
 
-  const total = (pagos.data ?? []).reduce((t, p) => t + p.valor, 0);
+  const total = (pagos.data ?? []).filter((p) => !p.bloqueado).reduce((t, p) => t + p.valor, 0);
+  const totalBloqueado = (pagos.data ?? []).filter((p) => p.bloqueado).reduce((t, p) => t + p.valor, 0);
+  const esAhorro = concepto === "AHORRO";
+
+  const alCambiar = () => {
+    onCambio();
+    pagos.reload();
+  };
+
+  async function bloquear(id: number, bloquearlo: boolean) {
+    setOcupado(true);
+    setError(null);
+    try {
+      await api.bloquearAhorro(socio.id, [id], bloquearlo);
+      alCambiar();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setOcupado(false);
+    }
+  }
 
   async function repartir(id: number, lineas: LineaReparto[]) {
     await api.repartirPago(id, lineas);
     setEditando(null);
-    onCambio();
-    pagos.reload();
+    alCambiar();
   }
 
   async function quitar(id: number) {
@@ -60,8 +84,7 @@ export function PagosCeldaModal({
     try {
       await api.repartirPago(id, []);
       setQuitando(null);
-      onCambio();
-      pagos.reload();
+      alCambiar();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -77,7 +100,10 @@ export function PagosCeldaModal({
             {nombreConcepto} · {mesLargo(periodo.nombre)}
           </DialogTitle>
           <DialogDescription>
-            {socio.nombre} · {pagos.data ? `${pagos.data.length} pago(s) por ${formatCOP(total)}` : "Cargando…"}
+            {socio.nombre} ·{" "}
+            {pagos.data
+              ? `${pagos.data.length} pago(s) por ${formatCOP(total)}${totalBloqueado > 0 ? ` · ${formatCOP(totalBloqueado)} bloqueado (no suma)` : ""}`
+              : "Cargando…"}
           </DialogDescription>
         </DialogHeader>
 
@@ -87,14 +113,26 @@ export function PagosCeldaModal({
           {(pagos.data ?? []).map((p) => {
             const unido = p.banco.reduce((t, b) => t + b.valor, 0);
             return (
-              <li key={p.id} className="space-y-2 rounded-lg border border-[var(--color-border)] p-3">
+              <li
+                key={p.id}
+                className={`space-y-2 rounded-lg border border-[var(--color-border)] p-3 ${p.bloqueado ? "bg-[var(--color-background)]" : ""}`}
+              >
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="text-sm font-semibold tabular-nums">{formatCOP(p.valor)}</div>
+                    <div
+                      className={`text-sm font-semibold tabular-nums ${p.bloqueado ? "text-[var(--color-muted)] line-through" : ""}`}
+                    >
+                      {formatCOP(p.valor)}
+                    </div>
                     <div className="text-xs text-[var(--color-muted)]">
                       Pagado {formatFechaCorta(p.fecha_pago)} · #{p.id}
                     </div>
                     <div className="mt-1 flex flex-wrap gap-1.5">
+                      {p.bloqueado && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-[var(--color-muted)]/15 px-2 py-0.5 text-[10px] font-medium text-[var(--color-text)]">
+                          <Lock className="size-3" /> Bloqueado · no suma
+                        </span>
+                      )}
                       {unido > 0 && (
                         <span className="inline-flex items-center gap-1 rounded-full bg-[var(--color-primary)]/10 px-2 py-0.5 text-[10px] font-medium text-[var(--color-primary)]">
                           <Landmark className="size-3" /> Unido al banco · {formatCOP(unido)}
@@ -109,19 +147,30 @@ export function PagosCeldaModal({
                     {p.notas && <p className="mt-1 text-[11px] text-[var(--color-muted)]">{p.notas}</p>}
                   </div>
                   {editable && editando !== p.id && quitando !== p.id && (
-                    <div className="flex gap-1">
-                      <Button variant="outline" size="sm" onClick={() => setEditando(p.id)}>
-                        <Shuffle className="size-4" /> Repartir / mover
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        aria-label="Quitar pago"
-                        className="text-[var(--color-destructive)]"
-                        onClick={() => setQuitando(p.id)}
-                      >
-                        <Trash2 className="size-4" />
-                      </Button>
+                    <div className="flex flex-wrap gap-1">
+                      {esAhorro && (
+                        <Button variant="outline" size="sm" disabled={ocupado} onClick={() => bloquear(p.id, !p.bloqueado)}>
+                          {p.bloqueado ? <LockOpen className="size-4" /> : <Lock className="size-4" />}
+                          {p.bloqueado ? "Desbloquear" : "Bloquear"}
+                        </Button>
+                      )}
+                      {/* Un pago bloqueado no se reparte ni se quita: primero se desbloquea. */}
+                      {!p.bloqueado && (
+                        <>
+                          <Button variant="outline" size="sm" onClick={() => setEditando(p.id)}>
+                            <Shuffle className="size-4" /> Repartir / mover
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            aria-label="Quitar pago"
+                            className="text-[var(--color-destructive)]"
+                            onClick={() => setQuitando(p.id)}
+                          >
+                            <Trash2 className="size-4" />
+                          </Button>
+                        </>
+                      )}
                     </div>
                   )}
                 </div>
@@ -169,6 +218,15 @@ export function PagosCeldaModal({
             <li className="py-4 text-center text-sm text-[var(--color-muted)]">Ya no hay pagos en esta celda.</li>
           )}
         </ul>
+
+        {esAhorro && editable && ahorroSocio && (
+          <BloqueoAhorroSocio
+            socio={socio}
+            ahorroQueSuma={ahorroSocio.queSuma}
+            bloqueado={ahorroSocio.bloqueado}
+            onCambio={alCambiar}
+          />
+        )}
 
         {!editable && (
           <p className="flex items-start gap-1.5 text-xs text-[var(--color-muted)]">

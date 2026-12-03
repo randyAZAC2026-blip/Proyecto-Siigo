@@ -490,6 +490,19 @@ function MarcaPendiente({ notas }: { notas?: string | null }) {
   );
 }
 
+/** Ahorro bloqueado: se ve en la lista pero no suma. */
+function MarcaBloqueado() {
+  return (
+    <Badge
+      variant="secondary"
+      title="Ahorro bloqueado: no suma en el ahorro ni en la liquidación"
+      className="bg-[var(--color-muted)]/15 text-[var(--color-muted)] text-[10px]"
+    >
+      Bloqueado · no suma
+    </Badge>
+  );
+}
+
 function HistorialTabla({
   filas,
   conMarcas,
@@ -504,11 +517,13 @@ function HistorialTabla({
     valor: number;
     periodo: string | null;
     notas?: string | null;
+    bloqueado?: boolean;
   }[];
 }) {
   const pendientes = conMarcas ? filas.filter((t) => esPendienteRevisar(t.notas)).length : 0;
-  const entra = filas.filter((t) => t.tipo === "ingreso").reduce((n, t) => n + t.valor, 0);
-  const sale = filas.filter((t) => t.tipo === "egreso").reduce((n, t) => n + t.valor, 0);
+  // Los ahorros bloqueados se muestran pero no suman.
+  const entra = filas.filter((t) => t.tipo === "ingreso" && !t.bloqueado).reduce((n, t) => n + t.valor, 0);
+  const sale = filas.filter((t) => t.tipo === "egreso" && !t.bloqueado).reduce((n, t) => n + t.valor, 0);
   return (
     <Card className="rounded-[var(--radius-card)] border-[var(--color-border)] shadow-[var(--shadow-card)]">
       <CardHeader className="pb-2">
@@ -528,6 +543,7 @@ function HistorialTabla({
                 <div className="flex flex-wrap items-center gap-1.5 text-sm font-medium">
                   {nombreConcepto(t.concepto)}
                   {conMarcas && <MarcaPendiente notas={t.notas} />}
+                  {t.bloqueado && <MarcaBloqueado />}
                 </div>
                 <div className="text-xs text-[var(--color-muted)]">
                   {t.fecha_pago ?? "sin fecha"}
@@ -543,7 +559,7 @@ function HistorialTabla({
                 }`}
               >
                 {t.tipo === "egreso" ? "-" : "+"}
-                {formatCOP(t.valor)}
+                <span className={t.bloqueado ? "line-through opacity-60" : ""}>{formatCOP(t.valor)}</span>
               </span>
             </li>
           ))}
@@ -570,6 +586,7 @@ function HistorialTabla({
                   <span className="inline-flex flex-wrap items-center gap-1.5">
                     {nombreConcepto(t.concepto)}
                     {conMarcas && <MarcaPendiente notas={t.notas} />}
+                    {t.bloqueado && <MarcaBloqueado />}
                   </span>
                 </TableCell>
                 <TableCell className="text-center">
@@ -595,7 +612,7 @@ function HistorialTabla({
                   }`}
                 >
                   {t.tipo === "egreso" ? "-" : "+"}
-                  {formatCOP(t.valor)}
+                  <span className={t.bloqueado ? "line-through opacity-60" : ""}>{formatCOP(t.valor)}</span>
                 </TableCell>
               </TableRow>
             ))}

@@ -1,4 +1,5 @@
 import { Fragment } from "react";
+import { Lock } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatCOP } from "@/lib/natillera/format";
@@ -28,6 +29,7 @@ export function MatrizControl({
   columnas,
   filas,
   totalCombinado = false,
+  bloqueadoDe,
   onCelda,
 }: {
   titulo: string;
@@ -36,6 +38,9 @@ export function MatrizControl({
   columnas: ColumnaControl[];
   filas: FilaControl[];
   totalCombinado?: boolean;
+  /** Ahorro bloqueado del socio en ese concepto y mes: se muestra pero no suma. */
+  bloqueadoDe?: (socioId: number, concepto: string, mes: string) => number;
+  /** `valor` incluye lo bloqueado: con algo (> 0) se abren sus pagos. */
   onCelda: (socioId: number, mes: string, concepto: string, valor: number) => void;
 }) {
   const varias = columnas.length > 1;
@@ -44,9 +49,10 @@ export function MatrizControl({
 
   const celda = (f: FilaControl, mes: string, c: ColumnaControl, i: number) => {
     const v = valorDe(f, c.concepto, mes);
+    const b = bloqueadoDe?.(f.socio_id, c.concepto, mes) ?? 0;
     const clases = `${i === 0 ? borde : ""} px-0.5 text-right text-[10.5px] tabular-nums ${v > 0 ? c.tono : ""}`;
     // Con valor: ver/corregir sus pagos. Vacía: registrar, si el concepto lo permite.
-    if (v === 0 && !c.registrable) {
+    if (v === 0 && b === 0 && !c.registrable) {
       return (
         <TableCell key={c.concepto} className={clases}>
           <div className="min-w-[2.5rem]">{miles(v)}</div>
@@ -57,11 +63,21 @@ export function MatrizControl({
       <TableCell key={c.concepto} className={`${clases} p-0.5`}>
         <button
           type="button"
-          onClick={() => onCelda(f.socio_id, mes, c.concepto, v)}
-          title={`${c.nombre} · ${f.nombre} · ${mes}${v > 0 ? ` · ${formatCOP(v)} · clic para ver o corregir` : " · sin pago: clic para registrar"}`}
+          onClick={() => onCelda(f.socio_id, mes, c.concepto, v + b)}
+          title={`${c.nombre} · ${f.nombre} · ${mes}${v > 0 ? ` · ${formatCOP(v)}` : ""}${b > 0 ? ` · ${formatCOP(b)} bloqueado (no suma)` : ""}${v + b > 0 ? " · clic para ver o corregir" : " · sin pago: clic para registrar"}`}
           className="h-7 w-full min-w-[2.5rem] rounded px-0.5 text-right hover:ring-1 hover:ring-[var(--color-primary)]/50"
         >
-          {miles(v)}
+          {v > 0 ? (
+            <span className="inline-flex items-center justify-end gap-0.5">
+              {b > 0 && <Lock aria-label="Tiene ahorro bloqueado" className="size-2.5 text-[var(--color-muted)]" />}
+              {miles(v)}
+            </span>
+          ) : b > 0 ? (
+            <span className="inline-flex items-center justify-end gap-0.5 text-[var(--color-muted)]">
+              <Lock aria-label="Bloqueado" className="size-2.5" />
+              <span className="line-through">{miles(b)}</span>
+            </span>
+          ) : null}
         </button>
       </TableCell>
     );

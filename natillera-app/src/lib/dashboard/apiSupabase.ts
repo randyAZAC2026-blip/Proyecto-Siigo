@@ -16,6 +16,7 @@ import type {
   Resumen,
   Socio,
   ConceptoMatriz,
+  AhorroBloqueado,
   LineaReparto,
   PagoCelda,
   Matriz,
@@ -216,11 +217,11 @@ async function periodos(): Promise<Periodo[]> {
 async function ahorrosPorPeriodo(): Promise<PeriodoResumen[]> {
   const ps = await periodos();
   const txs = await q<any[]>(
-    supabase.from("transacciones").select("periodo_id, valor").eq("concepto", "AHORRO"),
+    supabase.from("transacciones").select("*").eq("concepto", "AHORRO"),
   );
   const agg = new Map<number, { total: number; n: number }>();
   for (const t of txs) {
-    if (t.periodo_id == null) continue;
+    if (t.periodo_id == null || t.bloqueado) continue;
     const a = agg.get(t.periodo_id) ?? { total: 0, n: 0 };
     a.total += t.valor;
     a.n += 1;
@@ -361,7 +362,7 @@ async function resumen(): Promise<Resumen> {
     q<any[]>(
       supabase
         .from("transacciones")
-        .select("socio_id")
+        .select("*")
         .eq("concepto", "AHORRO")
         .gte("fecha_pago", inicioMesISO()),
     ),
@@ -422,7 +423,7 @@ async function resumen(): Promise<Resumen> {
   const total_aportado = n(fin.ingresos);
   const socios_activos = n(fin.socios_activos);
   const al_dia_mes = {
-    al_dia: new Set(alDiaMesRaw.map((t) => t.socio_id).filter(Boolean)).size,
+    al_dia: new Set(alDiaMesRaw.filter((t) => !t.bloqueado).map((t) => t.socio_id).filter(Boolean)).size,
     total: socios_activos,
   };
   const activa = activaResp[0];
@@ -515,12 +516,14 @@ async function pagosDeCelda(socioId: number, concepto: string, periodoId: number
     notas: string | null;
     conciliaciones: { extracto_id: number; valor: number }[] | null;
     actividad_boletas: { id: number }[] | null;
+    bloqueado?: boolean;
   };
   const filas = await q<Fila[]>(
     supabase
       .from("transacciones")
       .select(
-        "id, valor, fecha_pago, notas, conciliaciones(extracto_id, valor), actividad_boletas!actividad_boletas_transaccion_id_fkey(id)",
+        // "*" y no la lista de columnas: así funciona antes y después de crear la columna "bloqueado".
+        "*, conciliaciones(extracto_id, valor), actividad_boletas!actividad_boletas_transaccion_id_fkey(id)",
       )
       .eq("socio_id", socioId)
       .eq("concepto", concepto)
@@ -535,6 +538,7 @@ async function pagosDeCelda(socioId: number, concepto: string, periodoId: number
     notas: f.notas,
     banco: (f.conciliaciones ?? []).map((c) => ({ extracto_id: c.extracto_id, valor: Number(c.valor) })),
     boletas: (f.actividad_boletas ?? []).length,
+    bloqueado: f.bloqueado === true,
   }));
 }
 
@@ -555,19 +559,54 @@ async function repartirPago(id: number, lineas: LineaReparto[]) {
 }
 
 /**
+ * Pagos de ahorro bloqueados (no suman). Si la columna aún no existe en la
+ * base (falta correr supabase-bloquear-ahorro.sql), no hay ninguno.
+ */
+async function ahorrosBloqueados(): Promise<AhorroBloqueado[]> {
+  requireSupabaseEnv();
+  const { data, error } = await supabase
+    .from("transacciones")
+    .select("id, socio_id, periodo_id, valor")
+    .eq("concepto", "AHORRO")
+    .eq("bloqueado", true);
+  if (error) {
+    if (/bloqueado/.test(error.message)) return [];
+    throw new Error(error.message);
+  }
+  return (data ?? []).map((t) => ({ id: t.id, socio_id: t.socio_id, periodo_id: t.periodo_id, valor: Number(t.valor) }));
+}
+
+/** Bloquea o desbloquea ahorros de un socio: unos pagos (ids) o todos (null). */
+async function bloquearAhorro(socioId: number, ids: number[] | null, bloquear: boolean) {
+  requireSupabaseEnv();
+  const { data, error } = await supabase.rpc("natillera_bloquear_ahorro", {
+    p_socio_id: socioId,
+    p_ids: ids,
+    p_bloquear: bloquear,
+  });
+  if (error) {
+    if (/natillera_bloquear_ahorro/.test(error.message) && /(find|exist)/i.test(error.message)) {
+      throw new Error("Falta correr en Supabase el archivo supabase-bloquear-ahorro.sql para poder bloquear ahorros.");
+    }
+    throw new Error(error.message);
+  }
+  return data as { ok: true; cambiados: number; valor: number };
+}
+
+/**
  * Validación mes a mes: suma por periodo (fila) de ahorro, rifa, intereses,
  * préstamos entregados, actividades y abonos (columnas). Con socioId, solo
  * ese socio. Un pago sin periodo cuenta en el mes de su corte.
  */
 async function validacionMensual(socioId: number | null): Promise<ValidacionMensual> {
   requireSupabaseEnv();
-  type Fila = { periodo_id: number | null; concepto: ConceptoValidacion; valor: number; fecha_pago: string | null };
+  type Fila = { periodo_id: number | null; concepto: ConceptoValidacion; valor: number; fecha_pago: string | null; bloqueado?: boolean };
   const [ps, txs] = await Promise.all([
     q<Periodo[]>(supabase.from("periodos").select("*").order("orden")),
     todasLasFilas<Fila>((desde, hasta) => {
       let consulta = supabase
         .from("transacciones")
-        .select("periodo_id, concepto, valor, fecha_pago")
+        .select("*")
         .in("concepto", [...CONCEPTOS_VALIDACION]);
       if (socioId != null) consulta = consulta.eq("socio_id", socioId);
       return consulta.order("id").range(desde, hasta);
@@ -576,6 +615,7 @@ async function validacionMensual(socioId: number | null): Promise<ValidacionMens
   const meses = ps.map((p) => ({ id: p.id, nombre: p.nombre, orden: p.orden, valores: {} as ValidacionMensual["meses"][number]["valores"] }));
   const porId = new Map(meses.map((m) => [m.id, m]));
   for (const t of txs) {
+    if (t.bloqueado) continue; // ahorro bloqueado: no suma
     const id = t.periodo_id ?? (t.fecha_pago ? periodoPorCorte(t.fecha_pago, ps)?.id : undefined);
     const mes = id != null ? porId.get(id) : undefined;
     if (!mes) continue;
@@ -640,6 +680,7 @@ async function eliminarSocio(socioId: number) {
 /** Pagos de ahorro del socio (cuántos, cuánto y cuántos unidos al banco). */
 async function ahorroDeSocio(socioId: number): Promise<AhorroSocio> {
   requireSupabaseEnv();
+  // Todos, también los bloqueados: es lo que borra "Retirar socio".
   const filas = await q<{ valor: number; conciliaciones: { id: number }[] | null }[]>(
     supabase.from("transacciones").select("valor, conciliaciones(id)").eq("socio_id", socioId).eq("concepto", "AHORRO"),
   );
@@ -793,7 +834,7 @@ async function socioById(id: number): Promise<HistorialSocio> {
   const historial = await q<any[]>(
     supabase
       .from("transacciones")
-      .select("id, fecha_pago, concepto, tipo, valor, notas, periodo_id, periodos(nombre)")
+      .select("*, periodos(nombre)")
       .eq("socio_id", id)
       .order("fecha_pago", { ascending: false }),
   );
@@ -822,6 +863,7 @@ async function socioById(id: number): Promise<HistorialSocio> {
       valor: h.valor,
       periodo: h.periodos?.nombre ?? null,
       notas: h.notas ?? null,
+      bloqueado: h.bloqueado === true,
     })),
   };
 }
@@ -874,13 +916,13 @@ async function morosos(dias = 60): Promise<Moroso[]> {
     q<any[]>(
       supabase
         .from("transacciones")
-        .select("socio_id, fecha_pago, concepto")
+        .select("*")
         .eq("concepto", "AHORRO"),
     ),
   ]);
   const ultimoPorSocio = new Map<number, string>();
   for (const t of ts) {
-    if (!t.fecha_pago) continue;
+    if (!t.fecha_pago || t.bloqueado) continue;
     const prev = ultimoPorSocio.get(t.socio_id);
     if (!prev || t.fecha_pago > prev) ultimoPorSocio.set(t.socio_id, t.fecha_pago);
   }
@@ -1927,6 +1969,8 @@ export const apiSupabase = {
   matrizConcepto,
   pagosDeCelda,
   repartirPago,
+  ahorrosBloqueados,
+  bloquearAhorro,
   validacionMensual,
   marcasValidacion,
   historialRegistrado,

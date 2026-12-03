@@ -81,10 +81,11 @@ export function ControlPagosPage({ onVolver: _onVolver }: { onVolver?: () => voi
         api.matrizConcepto("PRESTAMO"),
         api.matrizConcepto("ABONO_PRESTAMO"),
         api.matrizConcepto("INTERESES_PRESTAMO"),
+        api.ahorrosBloqueados(),
       ]),
     [],
   );
-  const [ahorro, rifa, actividades, prestamo, abonos, intereses] = datos.data ?? [];
+  const [ahorro, rifa, actividades, prestamo, abonos, intereses, bloqueados] = datos.data ?? [];
   const meses = ahorro?.meses ?? [];
 
   const sociosPorId = useMemo(() => new Map<number, Socio>((socios.data ?? []).map((s) => [s.id, s])), [socios.data]);
@@ -92,6 +93,19 @@ export function ControlPagosPage({ onVolver: _onVolver }: { onVolver?: () => voi
     () => new Map<string, Periodo>((periodos.data ?? []).map((p) => [p.nombre, p])),
     [periodos.data],
   );
+
+  // Ahorro bloqueado (no suma) por socio y mes: se marca con candado en la tabla.
+  const bloqueadoPor = useMemo(() => {
+    const nombrePeriodo = new Map((periodos.data ?? []).map((p) => [p.id, p.nombre]));
+    const m = new Map<string, number>();
+    for (const b of bloqueados ?? []) {
+      const mes = b.periodo_id != null ? nombrePeriodo.get(b.periodo_id) : undefined;
+      if (mes) m.set(`${b.socio_id}|${mes}`, (m.get(`${b.socio_id}|${mes}`) ?? 0) + b.valor);
+    }
+    return m;
+  }, [bloqueados, periodos.data]);
+  const totalBloqueado = (bloqueados ?? []).reduce((t, b) => t + b.valor, 0);
+  const conBloqueo = useMemo(() => new Set((bloqueados ?? []).map((b) => b.socio_id)), [bloqueados]);
 
   // Ahorro y actividades: todos los socios activos (para registrar los meses en
   // blanco) y los retirados que tengan algo. Préstamos: solo quien tenga movimientos.
@@ -105,7 +119,8 @@ export function ControlPagosPage({ onVolver: _onVolver }: { onVolver?: () => voi
           { concepto: "AHORRO", matriz: ahorro },
           { concepto: "RIFA_CHANCE", matriz: rifa },
         ],
-        activoOConValores,
+        // Un retirado con todo su ahorro bloqueado sigue apareciendo para poder desbloquearlo.
+        (id, con) => activoOConValores(id, con || conBloqueo.has(id)),
       ),
       actividades: unirMatrices([{ concepto: "ACTIVIDADES", matriz: actividades }], activoOConValores),
       prestamos: unirMatrices(
@@ -117,7 +132,7 @@ export function ControlPagosPage({ onVolver: _onVolver }: { onVolver?: () => voi
         (id, con) => persona(id) && con,
       ),
     };
-  }, [ahorro, rifa, actividades, prestamo, abonos, intereses, sociosPorId]);
+  }, [ahorro, rifa, actividades, prestamo, abonos, intereses, sociosPorId, conBloqueo]);
 
   const config = PESTANAS[pestana];
   const filas = useMemo(() => {
@@ -133,7 +148,9 @@ export function ControlPagosPage({ onVolver: _onVolver }: { onVolver?: () => voi
         { label: "Total ahorrado", valor: formatCOPCompacto(t("AHORRO")) },
         { label: "Rifa chance", valor: formatCOPCompacto(t("RIFA_CHANCE")), detalle: `${Math.round(t("RIFA_CHANCE") / 5000)} boletas de $5.000` },
         { label: "Ahorro + rifa", valor: formatCOPCompacto(t("AHORRO") + t("RIFA_CHANCE")) },
-        nSocios,
+        totalBloqueado > 0
+          ? { label: "Ahorro bloqueado", valor: formatCOPCompacto(totalBloqueado), detalle: `${(bloqueados ?? []).length} pago(s) · no suman` }
+          : nSocios,
       ];
     }
     if (pestana === "actividades") return [{ label: "Total actividades", valor: formatCOPCompacto(t("ACTIVIDADES")) }, nSocios];
@@ -229,6 +246,7 @@ export function ControlPagosPage({ onVolver: _onVolver }: { onVolver?: () => voi
         columnas={config.columnas}
         filas={filas}
         totalCombinado={config.totalCombinado}
+        bloqueadoDe={(socioId, concepto, mes) => (concepto === "AHORRO" ? bloqueadoPor.get(`${socioId}|${mes}`) ?? 0 : 0)}
         onCelda={abrirCelda}
       />
       {celda && periodoPorNombre.get(celda.mes) && (
@@ -242,7 +260,20 @@ export function ControlPagosPage({ onVolver: _onVolver }: { onVolver?: () => voi
           socios={sociosReparto}
           periodos={periodos.data ?? []}
           onCerrar={() => setCelda(null)}
-          onCambio={() => datos.reload()}
+          onCambio={() => {
+            datos.reload();
+            socios.reload();
+          }}
+          ahorroSocio={
+            celda.concepto === "AHORRO"
+              ? {
+                  queSuma: sociosPorId.get(celda.socioId)?.ahorro ?? 0,
+                  bloqueado: (bloqueados ?? [])
+                    .filter((b) => b.socio_id === celda.socioId)
+                    .reduce((r, b) => ({ pagos: r.pagos + 1, valor: r.valor + b.valor }), { pagos: 0, valor: 0 }),
+                }
+              : undefined
+          }
           onRegistrar={() => {
             setCelda(null);
             registrar(celda.socioId, celda.mes, celda.concepto);

@@ -411,6 +411,16 @@ export interface PagoCelda {
   banco: { extracto_id: number; valor: number }[];
   /** Boletas de actividades/rifa pagadas con este pago. */
   boletas: number;
+  /** Ahorro bloqueado: se ve pero no suma en ninguna parte. */
+  bloqueado: boolean;
+}
+
+/** Un pago de ahorro bloqueado (no suma), para marcarlo en Control de pagos. */
+export interface AhorroBloqueado {
+  id: number;
+  socio_id: number;
+  periodo_id: number | null;
+  valor: number;
 }
 
 /** Una parte del pago al repartirlo: a quién, de qué mes y cuánto. */
@@ -475,6 +485,8 @@ export interface HistorialSocio {
     periodo: string | null;
     /** Notas del pago; si empiezan por "PENDIENTE REVISAR" se marcan en el estado de cuenta. */
     notas?: string | null;
+    /** Ahorro bloqueado: se muestra pero no suma. */
+    bloqueado?: boolean;
   }[];
 }
 
@@ -888,6 +900,12 @@ const apiHttp = {
   matrizConcepto: (_concepto: ConceptoMatriz): Promise<Matriz> => soloNube(),
   pagosDeCelda: (_socioId: number, _concepto: string, _periodoId: number): Promise<PagoCelda[]> => soloNube(),
   repartirPago: (_id: number, _lineas: LineaReparto[]): Promise<{ ok: true; transacciones: number[] }> => soloNube(),
+  ahorrosBloqueados: (): Promise<AhorroBloqueado[]> => soloNube(),
+  bloquearAhorro: (
+    _socioId: number,
+    _ids: number[] | null,
+    _bloquear: boolean,
+  ): Promise<{ ok: true; cambiados: number; valor: number }> => soloNube(),
   validacionMensual: (_socioId: number | null): Promise<ValidacionMensual> => soloNube(),
   marcasValidacion: (_socioId: number): Promise<MarcaValidacion[]> => soloNube(),
   historialRegistrado: (_socioId: number): Promise<HistorialRegistrado> => soloNube(),
