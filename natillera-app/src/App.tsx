@@ -7,7 +7,6 @@ import { BarraPestanas } from "@/components/layout/BarraPestanas";
 import { Iniciales, Marca } from "@/components/layout/Marca";
 import { NatilleraPage } from "@/pages/NatilleraPage";
 import { SociosAportesPage } from "@/pages/SociosAportesPage";
-import { MatrizPage } from "@/pages/MatrizPage";
 import { ControlPagosPage } from "@/pages/ControlPagosPage";
 import { LiquidacionPage } from "@/pages/LiquidacionPage";
 import { PrestamosPage } from "@/pages/PrestamosPage";
@@ -73,12 +72,14 @@ function Estructura({ perfil, onSalir }: { perfil: Perfil | null; onSalir?: () =
   const esSocio = perfil?.rol === "socio";
   const grupos = esSocio ? GRUPOS_SOCIO : GRUPOS_ADMIN;
   const inicio: Vista = esSocio ? "mi-inicio" : "dashboard";
-  // La sección vive en la dirección (?v=matriz): recargar deja a la persona donde
+  // La sección vive en la dirección (?v=control): recargar deja a la persona donde
   // estaba y se puede compartir el enlace a un informe. Solo se aceptan secciones
   // que su rol puede ver.
   const permitidas = grupos.flatMap((g) => g.items.map((m) => m.key));
   const [vista, setVista] = useState<Vista>(() => {
-    const v = new URLSearchParams(window.location.search).get("v") as Vista | null;
+    const pedida = new URLSearchParams(window.location.search).get("v");
+    // Matrices se unió a Control de pagos: los enlaces viejos llegan allí.
+    const v = (pedida === "matriz" ? "control" : pedida) as Vista | null;
     return v && permitidas.includes(v) ? v : inicio;
   });
   const ir = (v: Vista) => {
@@ -211,7 +212,6 @@ function Estructura({ perfil, onSalir }: { perfil: Perfil | null; onSalir?: () =
                 {vista === "informes" && <InformesPage onIr={ir} />}
                 {vista === "socios" && <SociosAportesPage onVolver={volverPanel} />}
                 {vista === "estado" && <EstadoCuentaPage onVolver={volverPanel} />}
-                {vista === "matriz" && <MatrizPage />}
                 {vista === "control" && <ControlPagosPage onVolver={volverPanel} />}
                 {vista === "prestamos" && <PrestamosPage onVolver={volverPanel} />}
                 {vista === "referidos" && <ReferidosPage onVolver={volverPanel} />}

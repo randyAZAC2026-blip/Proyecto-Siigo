@@ -1,278 +1,225 @@
 import { useMemo, useState } from "react";
-import { CheckCircle2, AlertCircle, RefreshCw } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
+import { CheckCircle2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { formatCOP } from "@/lib/natillera/format";
-import { api, type Periodo, type Socio, type Matriz } from "@/lib/dashboard/api";
+import { api, type Periodo, type Socio } from "@/lib/dashboard/api";
 import { useApi } from "@/lib/dashboard/useApi";
+import { formatCOPCompacto } from "@/lib/natillera/format";
+import { InformeLayout } from "@/components/informes/InformeLayout";
+import type { ItemResumen } from "@/components/informes/ResumenInforme";
+import { MatrizControl } from "@/components/control/MatrizControl";
+import { RegistrarPagoModal, type PagoPreset } from "@/components/dashboard/RegistrarPagoModal";
 import {
-  RegistrarPagoModal,
-  type PagoPreset,
-} from "@/components/dashboard/RegistrarPagoModal";
+  hojaControl,
+  totalConcepto,
+  unirMatrices,
+  type ColumnaControl,
+  type FilaControl,
+} from "@/lib/natillera/controlPagos";
 
-type Concepto = "AHORRO" | "ACTIVIDADES";
+type Pestana = "ahorro" | "actividades" | "prestamos";
 
-export function ControlPagosPage({ onVolver }: { onVolver: () => void }) {
-  const [concepto, setConcepto] = useState<Concepto>("AHORRO");
+const VERDE = "bg-[var(--color-success)]/15 text-[#2e6b4c]";
+const AMBAR = "bg-[var(--color-warning)]/15 text-[#7a5418]";
+const ROJO = "bg-[var(--color-destructive)]/10 text-[#8a2f28]";
+
+const PESTANAS: Record<
+  Pestana,
+  { etiqueta: string; titulo: string; descripcion: string; columnas: ColumnaControl[]; totalCombinado: boolean }
+> = {
+  ahorro: {
+    etiqueta: "Ahorro / Rifa chance",
+    titulo: "Ahorro y rifa chance",
+    descripcion: "Cada mes: ahorro (A) y rifa chance (R). En blanco: sin pago. Clic en una celda para registrar el pago de ese mes.",
+    columnas: [
+      { concepto: "AHORRO", letra: "A", nombre: "Ahorro", tono: VERDE, clicable: true },
+      { concepto: "RIFA_CHANCE", letra: "R", nombre: "Rifa chance", tono: AMBAR, clicable: true },
+    ],
+    totalCombinado: true,
+  },
+  actividades: {
+    etiqueta: "Actividades",
+    titulo: "Actividades",
+    descripcion: "Lo pagado en actividades, en el mes de cada actividad. Clic en una celda para registrar un pago.",
+    columnas: [{ concepto: "ACTIVIDADES", letra: "Act", nombre: "Actividades", tono: VERDE, clicable: true }],
+    totalCombinado: false,
+  },
+  prestamos: {
+    etiqueta: "Préstamos / Intereses",
+    titulo: "Préstamos e intereses",
+    descripcion:
+      "Cada mes: préstamo entregado (P) e intereses pagados (I). Los préstamos se crean en Préstamos; clic en I para registrar intereses.",
+    columnas: [
+      { concepto: "PRESTAMO", letra: "P", nombre: "Préstamo", tono: ROJO, clicable: false },
+      { concepto: "INTERESES_PRESTAMO", letra: "I", nombre: "Intereses", tono: VERDE, clicable: true },
+    ],
+    totalCombinado: false,
+  },
+};
+
+/**
+ * Control de pagos: tres tablas socio × mes (Ahorro/Rifa chance, Actividades,
+ * Préstamos/Intereses) con totales por fila y por mes. Clic en una celda para
+ * registrar el pago de ese socio, concepto y mes.
+ */
+export function ControlPagosPage({ onVolver: _onVolver }: { onVolver?: () => void }) {
+  const [pestana, setPestana] = useState<Pestana>("ahorro");
   const [busqueda, setBusqueda] = useState("");
   const [preset, setPreset] = useState<PagoPreset | null>(null);
 
   const socios = useApi(() => api.socios(), []);
   const periodos = useApi(() => api.periodos(), []);
-  const matriz = useApi(
-    () => (concepto === "AHORRO" ? api.matrizAhorro() : api.matrizActividades()),
-    [concepto],
+  const datos = useApi(
+    () =>
+      Promise.all([
+        api.matrizAhorro(),
+        api.matrizConcepto("RIFA_CHANCE"),
+        api.matrizActividades(),
+        api.matrizConcepto("PRESTAMO"),
+        api.matrizConcepto("INTERESES_PRESTAMO"),
+      ]),
+    [],
+  );
+  const [ahorro, rifa, actividades, prestamo, intereses] = datos.data ?? [];
+  const meses = ahorro?.meses ?? [];
+
+  const sociosPorId = useMemo(() => new Map<number, Socio>((socios.data ?? []).map((s) => [s.id, s])), [socios.data]);
+  const periodoPorNombre = useMemo(
+    () => new Map<string, Periodo>((periodos.data ?? []).map((p) => [p.nombre, p])),
+    [periodos.data],
   );
 
-  const sociosPorId = useMemo(() => {
-    const m = new Map<number, Socio>();
-    (socios.data ?? []).forEach((s) => m.set(s.id, s));
-    return m;
-  }, [socios.data]);
+  // Ahorro y actividades: todos los socios activos (para registrar los meses en
+  // blanco) y los retirados que tengan algo. Préstamos: solo quien tenga movimientos.
+  const tablas = useMemo<Record<Pestana, FilaControl[]>>(() => {
+    const persona = (id: number) => sociosPorId.get(id)?.tipo === "persona";
+    const activoOConValores = (id: number, con: boolean) =>
+      persona(id) && (con || sociosPorId.get(id)?.estado !== "inactivo");
+    return {
+      ahorro: unirMatrices(
+        [
+          { concepto: "AHORRO", matriz: ahorro },
+          { concepto: "RIFA_CHANCE", matriz: rifa },
+        ],
+        activoOConValores,
+      ),
+      actividades: unirMatrices([{ concepto: "ACTIVIDADES", matriz: actividades }], activoOConValores),
+      prestamos: unirMatrices(
+        [
+          { concepto: "PRESTAMO", matriz: prestamo },
+          { concepto: "INTERESES_PRESTAMO", matriz: intereses },
+        ],
+        (id, con) => persona(id) && con,
+      ),
+    };
+  }, [ahorro, rifa, actividades, prestamo, intereses, sociosPorId]);
 
-  const periodosPorNombre = useMemo(() => {
-    const m = new Map<string, Periodo>();
-    (periodos.data ?? []).forEach((p) => m.set(p.nombre, p));
-    return m;
-  }, [periodos.data]);
-
+  const config = PESTANAS[pestana];
   const filas = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
-    return (matriz.data?.socios ?? []).filter((row) => {
-      const socio = sociosPorId.get(row.socio_id);
-      if (!socio || socio.tipo !== "persona") return false;
-      if (!q) return true;
-      return socio.nombre.toLowerCase().includes(q);
-    });
-  }, [matriz.data, sociosPorId, busqueda]);
+    return q ? tablas[pestana].filter((f) => f.nombre.toLowerCase().includes(q)) : tablas[pestana];
+  }, [tablas, pestana, busqueda]);
 
-  function abrirCelda(socioId: number, periodoNombre: string, valorActual: number) {
-    const periodo = periodosPorNombre.get(periodoNombre);
+  const resumen: ItemResumen[] = (() => {
+    const t = (c: string) => totalConcepto(tablas[pestana], c);
+    const nSocios = { label: "Socios", valor: String(tablas[pestana].length) };
+    if (pestana === "ahorro") {
+      return [
+        { label: "Total ahorrado", valor: formatCOPCompacto(t("AHORRO")) },
+        { label: "Rifa chance", valor: formatCOPCompacto(t("RIFA_CHANCE")), detalle: `${Math.round(t("RIFA_CHANCE") / 5000)} boletas de $5.000` },
+        { label: "Ahorro + rifa", valor: formatCOPCompacto(t("AHORRO") + t("RIFA_CHANCE")) },
+        nSocios,
+      ];
+    }
+    if (pestana === "actividades") return [{ label: "Total actividades", valor: formatCOPCompacto(t("ACTIVIDADES")) }, nSocios];
+    return [
+      { label: "Prestado", valor: formatCOPCompacto(t("PRESTAMO")) },
+      { label: "Intereses pagados", valor: formatCOPCompacto(t("INTERESES_PRESTAMO")) },
+      { label: "Socios con préstamo", valor: String(tablas.prestamos.length) },
+    ];
+  })();
+
+  function abrirCelda(socioId: number, mes: string, concepto: string, valorActual: number) {
+    const periodo = periodoPorNombre.get(mes);
     const socio = sociosPorId.get(socioId);
+    const nombre = config.columnas.find((c) => c.concepto === concepto)?.nombre ?? concepto;
     setPreset({
       socio_id: socioId,
       concepto,
-      valor: valorActual > 0 ? valorActual : socio?.cuota_sostenimiento ?? 0,
+      valor: valorActual > 0 ? valorActual : concepto === "AHORRO" ? socio?.cuota_sostenimiento ?? 0 : 0,
       periodo_id: periodo?.id ?? null,
       fecha_pago: periodo?.fecha_corte_ahorro ?? new Date().toISOString().slice(0, 10),
-      origen_contexto: `Matriz de ${concepto.toLowerCase()} · ${socio?.nombre ?? ""} · ${periodoNombre}`,
+      origen_contexto: `Control de pagos · ${nombre} · ${socio?.nombre ?? ""} · ${mes}`,
     });
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="flex items-center gap-2 text-2xl font-semibold text-[var(--color-text)]">
-            <CheckCircle2 className="size-6 text-[var(--color-primary)]" />
-            Control de pagos
-          </h1>
-          <p className="text-sm text-[var(--color-muted)] mt-1">
-            Matriz socio × mes. Verde = pagó completo. Ámbar = parcial. Clic en cualquier celda
-            para registrar o corregir un pago.
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={() => matriz.reload()}>
-            <RefreshCw className={`size-4 ${matriz.loading ? "animate-spin" : ""}`} />
-            Actualizar
-          </Button>
-          <Button variant="ghost" size="sm" onClick={onVolver}>
-            ← Volver
-          </Button>
-        </div>
-      </div>
-
-      <Card className="rounded-[var(--radius-card)] border-[var(--color-border)]">
-        <CardHeader className="pb-3">
-          <CardTitle className="text-base">Filtros</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <div className="space-y-1.5">
-              <Label>Concepto</Label>
-              <div className="flex gap-1">
-                {(["AHORRO", "ACTIVIDADES"] as Concepto[]).map((c) => (
-                  <button
-                    key={c}
-                    onClick={() => setConcepto(c)}
-                    className={`flex-1 rounded-md border px-3 py-1.5 text-sm transition-colors ${
-                      concepto === c
-                        ? "border-[var(--color-primary)] bg-[var(--color-primary)]/10 text-[var(--color-primary)]"
-                        : "border-[var(--color-border)] text-[var(--color-muted)] hover:border-[var(--color-primary)]/50"
-                    }`}
-                  >
-                    {c === "AHORRO" ? "Ahorros" : "Actividades"}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="space-y-1.5 sm:col-span-2">
-              <Label>Buscar socio</Label>
-              <Input
-                value={busqueda}
-                onChange={(e) => setBusqueda(e.target.value)}
-                placeholder="Empieza a escribir…"
-              />
-            </div>
+    <InformeLayout
+      titulo="Control de pagos"
+      descripcion="Socio por mes, con totales por fila y por mes. Clic en una celda para registrar el pago de ese mes."
+      Icon={CheckCircle2}
+      horizontal
+      cargando={datos.loading}
+      error={datos.error}
+      listo={!!datos.data}
+      onActualizar={datos.reload}
+      resumen={resumen}
+      detalleImpresion={config.titulo}
+      excel={() =>
+        (Object.keys(PESTANAS) as Pestana[]).map((p) =>
+          hojaControl(PESTANAS[p].titulo, meses, PESTANAS[p].columnas, tablas[p], PESTANAS[p].totalCombinado),
+        )
+      }
+      acciones={
+        <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center">
+          <div role="tablist" aria-label="Tabla" className="flex flex-wrap gap-1">
+            {(Object.keys(PESTANAS) as Pestana[]).map((p) => (
+              <button
+                key={p}
+                type="button"
+                role="tab"
+                aria-selected={pestana === p}
+                onClick={() => setPestana(p)}
+                className={`rounded-md border px-3 py-1.5 text-sm transition-colors ${
+                  pestana === p
+                    ? "border-[var(--color-primary)] bg-[var(--color-primary)]/10 text-[var(--color-primary)]"
+                    : "border-[var(--color-border)] text-[var(--color-muted)] hover:border-[var(--color-primary)]/50"
+                }`}
+              >
+                {PESTANAS[p].etiqueta}
+              </button>
+            ))}
           </div>
-        </CardContent>
-      </Card>
-
-      {matriz.error && (
-        <div className="flex items-start gap-2 rounded-md border border-[var(--color-destructive)]/40 bg-[var(--color-destructive)]/5 p-3">
-          <AlertCircle className="size-4 text-[var(--color-destructive)] shrink-0 mt-0.5" />
-          <p className="text-sm text-[var(--color-destructive)]">{matriz.error}</p>
-        </div>
-      )}
-
-      <Card className="rounded-[var(--radius-card)] border-[var(--color-border)]">
-        <CardHeader className="pb-2">
-          <CardTitle className="text-base">
-            {concepto === "AHORRO" ? "Ahorros" : "Actividades"} · {filas.length} socios
-          </CardTitle>
-          <CardDescription>
-            Los totales se recalculan al vuelo. Los datos ingresados aquí quedan directo en SQLite.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <MatrizTable
-            matriz={matriz.data}
-            filas={filas}
-            sociosPorId={sociosPorId}
-            onCelda={(s, mes, v) => abrirCelda(s, mes, v)}
+          <Input
+            value={busqueda}
+            onChange={(e) => setBusqueda(e.target.value)}
+            placeholder="Buscar socio…"
+            aria-label="Buscar socio"
+            className="sm:max-w-xs"
           />
-        </CardContent>
-      </Card>
-
+        </div>
+      }
+    >
+      <MatrizControl
+        titulo={config.titulo}
+        descripcion={config.descripcion}
+        meses={meses}
+        columnas={config.columnas}
+        filas={filas}
+        totalCombinado={config.totalCombinado}
+        onCelda={abrirCelda}
+      />
       {preset && (
         <RegistrarPagoModal
-          open={true}
+          open
           onClose={() => setPreset(null)}
           onGuardado={() => {
-            matriz.reload();
+            datos.reload();
             setPreset(null);
           }}
           preset={preset}
-          titulo={`Registrar ${concepto === "AHORRO" ? "ahorro" : "actividad"}`}
+          titulo="Registrar pago"
         />
       )}
-    </div>
-  );
-}
-
-interface FilaMatriz {
-  socio_id: number;
-  nombre: string;
-  total: number;
-  celdas: Record<string, number>;
-}
-
-function MatrizTable({
-  matriz,
-  filas,
-  sociosPorId,
-  onCelda,
-}: {
-  matriz: Matriz | null;
-  filas: FilaMatriz[];
-  sociosPorId: Map<number, Socio>;
-  onCelda: (socio_id: number, mes: string, valor: number) => void;
-}) {
-  if (!matriz) return <p className="text-sm text-[var(--color-muted)]">Cargando…</p>;
-  const cortaMes = (n: string) => n.slice(0, 3);
-
-  const totalPorMes = new Map<string, number>();
-  for (const mes of matriz.meses) {
-    let total = 0;
-    for (const s of filas) total += s.celdas[mes.nombre] || 0;
-    totalPorMes.set(mes.nombre, total);
-  }
-  const totalGeneral = filas.reduce((a, s) => a + s.total, 0);
-
-  return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead className="sticky left-0 bg-[var(--color-surface)]">Socio</TableHead>
-          {matriz.meses.map((m) => (
-            <TableHead key={m.nombre} className="text-center text-xs">
-              {cortaMes(m.nombre)}
-            </TableHead>
-          ))}
-          <TableHead className="text-right">Total</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {filas.map((s) => {
-          const cuota = sociosPorId.get(s.socio_id)?.cuota_sostenimiento ?? 0;
-          return (
-            <TableRow key={s.socio_id}>
-              <TableCell className="sticky left-0 bg-[var(--color-surface)] font-medium text-xs">
-                {s.nombre}
-                {cuota > 0 && (
-                  <div className="text-[10px] text-[var(--color-muted)]">{formatCOP(cuota)}</div>
-                )}
-              </TableCell>
-              {matriz.meses.map((m) => {
-                const v = s.celdas[m.nombre] || 0;
-                const estado =
-                  v === 0
-                    ? "vacio"
-                    : v >= cuota && cuota > 0
-                      ? "pagado"
-                      : "parcial";
-                const clase =
-                  estado === "pagado"
-                    ? "bg-[var(--color-success)]/15 hover:bg-[var(--color-success)]/25 text-[var(--color-success)]"
-                    : estado === "parcial"
-                      ? "bg-[var(--color-warning)]/15 hover:bg-[var(--color-warning)]/25 text-[var(--color-warning)]"
-                      : "hover:bg-[var(--color-primary)]/5 text-[var(--color-muted)]";
-                return (
-                  <TableCell key={m.nombre} className="p-1 text-center">
-                    <button
-                      type="button"
-                      onClick={() => onCelda(s.socio_id, m.nombre, v)}
-                      className={`w-full rounded-md px-1 py-1.5 text-[11px] font-medium tabular-nums transition-colors ${clase}`}
-                      title={v > 0 ? formatCOP(v) : "Sin pago"}
-                    >
-                      {v > 0 ? formatCOP(v).replace("$", "").replace(".000", "k") : "—"}
-                    </button>
-                  </TableCell>
-                );
-              })}
-              <TableCell className="text-right tabular-nums font-semibold text-xs">
-                {formatCOP(s.total)}
-              </TableCell>
-            </TableRow>
-          );
-        })}
-        <TableRow className="bg-[var(--color-primary)]/5">
-          <TableCell className="sticky left-0 bg-[var(--color-primary)]/5 font-semibold">
-            TOTAL
-          </TableCell>
-          {matriz.meses.map((m) => (
-            <TableCell key={m.nombre} className="text-center tabular-nums text-xs font-semibold">
-              {formatCOP(totalPorMes.get(m.nombre) || 0)
-                .replace("$", "")
-                .replace(".000", "k")}
-            </TableCell>
-          ))}
-          <TableCell className="text-right tabular-nums font-semibold">
-            {formatCOP(totalGeneral)}
-          </TableCell>
-        </TableRow>
-      </TableBody>
-    </Table>
+    </InformeLayout>
   );
 }

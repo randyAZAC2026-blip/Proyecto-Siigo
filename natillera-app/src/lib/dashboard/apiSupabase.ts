@@ -15,6 +15,7 @@ import { supabase, requireSupabaseEnv } from "@/lib/supabase/client";
 import type {
   Resumen,
   Socio,
+  ConceptoMatriz,
   Matriz,
   MatrizPrestamos,
   ValidacionMensual,
@@ -468,11 +469,12 @@ async function matrizActividades(): Promise<Matriz> {
 }
 
 /**
- * Rifa polla por socio y periodo. No hay vista en la base: se arma con los
- * pagos de rifa (RIFA_CHANCE), con el mismo formato de las otras matrices
- * (todos los periodos, solo socios tipo persona).
+ * Socio por periodo de un concepto (rifa chance, préstamos, intereses…). No
+ * hay vista en la base: se arma con las transacciones del concepto, con el
+ * mismo formato de las otras matrices (todos los periodos, solo socios tipo
+ * persona).
  */
-async function matrizRifa(): Promise<Matriz> {
+async function matrizConcepto(concepto: ConceptoMatriz): Promise<Matriz> {
   requireSupabaseEnv();
   type Fila = { socio_id: number; periodo_id: number | null; valor: number; socios: { nombre: string; tipo: string } | null };
   const [ps, pagos] = await Promise.all([
@@ -481,7 +483,7 @@ async function matrizRifa(): Promise<Matriz> {
       supabase
         .from("transacciones")
         .select("socio_id, periodo_id, valor, socios(nombre, tipo)")
-        .eq("concepto", "RIFA_CHANCE")
+        .eq("concepto", concepto)
         .order("id")
         .range(desde, hasta),
     ),
@@ -1871,7 +1873,7 @@ export const apiSupabase = {
   socioById,
   matrizAhorro,
   matrizActividades,
-  matrizRifa,
+  matrizConcepto,
   validacionMensual,
   marcasValidacion,
   historialRegistrado,

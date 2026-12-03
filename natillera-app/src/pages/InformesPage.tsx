@@ -1,6 +1,5 @@
 import type { LucideIcon } from "lucide-react";
 import {
-  BarChart3,
   Calculator,
   ChevronRight,
   FileSpreadsheet,
@@ -34,18 +33,6 @@ const SECCIONES: { titulo: string; descripcion: string; fichas: Ficha[] }[] = [
         titulo: "Estado de cuenta",
         descripcion: "Movimientos, validación por mes y préstamos con intereses de un socio, listo para imprimir y entregar.",
         Icon: FileText,
-      },
-    ],
-  },
-  {
-    titulo: "Matrices",
-    descripcion: "Socio por mes: quién pagó, cuánto y el total de cada mes.",
-    fichas: [
-      {
-        vista: "matriz",
-        titulo: "Matrices",
-        descripcion: "Ahorro y rifa chance de cada socio por mes, y aparte sus actividades, en una misma página.",
-        Icon: BarChart3,
       },
     ],
   },

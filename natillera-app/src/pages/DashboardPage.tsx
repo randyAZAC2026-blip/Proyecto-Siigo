@@ -123,7 +123,7 @@ export function DashboardPage({ onVolver: _onVolver, onIr, nombre }: Props) {
               valor={formatCOPCompacto(f.ahorro)}
               detalle={`${f.socios_activos} socios · ${formatCOPCompacto(f.socios_activos ? f.ahorro / f.socios_activos : 0)} promedio`}
               Icon={PiggyBank}
-              onClick={() => onIr("matriz")}
+              onClick={() => onIr("control")}
             />
             <StatTile
               label="Cartera por cobrar"

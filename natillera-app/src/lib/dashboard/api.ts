@@ -398,6 +398,9 @@ export interface MarcaValidacion {
   concepto: ConceptoValidacion;
 }
 
+/** Conceptos que se arman como matriz socio × mes desde las transacciones. */
+export type ConceptoMatriz = "RIFA_CHANCE" | "PRESTAMO" | "INTERESES_PRESTAMO";
+
 export interface Matriz {
   meses: { nombre: string; orden: number }[];
   socios: {
@@ -863,7 +866,7 @@ const apiHttp = {
   socioById: (id: number) => get<HistorialSocio>(`/api/socios/${id}`),
   matrizAhorro: () => get<Matriz>("/api/matriz-ahorro"),
   matrizActividades: () => get<Matriz>("/api/matriz-actividades"),
-  matrizRifa: (): Promise<Matriz> => soloNube(),
+  matrizConcepto: (_concepto: ConceptoMatriz): Promise<Matriz> => soloNube(),
   validacionMensual: (_socioId: number | null): Promise<ValidacionMensual> => soloNube(),
   marcasValidacion: (_socioId: number): Promise<MarcaValidacion[]> => soloNube(),
   historialRegistrado: (_socioId: number): Promise<HistorialRegistrado> => soloNube(),

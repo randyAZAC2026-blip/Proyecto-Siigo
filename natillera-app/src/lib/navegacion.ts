@@ -1,5 +1,4 @@
 import {
-  BarChart3,
   Calculator,
   CheckCircle2,
   LayoutGrid,
@@ -22,7 +21,6 @@ export type Vista =
   | "informes"
   | "socios"
   | "estado"
-  | "matriz"
   | "control"
   | "mora-ahorros"
   | "prestamos"
@@ -77,7 +75,6 @@ export const GRUPOS_ADMIN: Grupo[] = [
       { key: "informes", label: "Todos los informes", corto: "Informes", Icon: LayoutGrid },
       { key: "socios", label: "Socios y aportes", Icon: Users },
       { key: "estado", label: "Estado de cuenta", Icon: FileText },
-      { key: "matriz", label: "Matrices", corto: "Matrices", Icon: BarChart3 },
       { key: "liquidacion", label: "Liquidación", Icon: Wallet },
       { key: "simulador", label: "Simulador de cierre", Icon: Calculator },
     ],

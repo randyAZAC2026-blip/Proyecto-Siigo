@@ -1,0 +1,183 @@
+import { Fragment } from "react";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { formatCOP } from "@/lib/natillera/format";
+import {
+  totalConcepto,
+  totalFila,
+  totalMes,
+  valorDe,
+  type ColumnaControl,
+  type FilaControl,
+} from "@/lib/natillera/controlPagos";
+
+const cortaMes = (n: string) => n.charAt(0) + n.slice(1, 3).toLowerCase();
+const miles = (v: number) => (v > 0 ? formatCOP(v).replace("$", "").trim() : "");
+const borde = "border-l border-[var(--color-border)]";
+
+/**
+ * Socio × mes con una o dos columnas por mes (p. ej. Ahorro y Rifa chance).
+ * Al final de cada fila, el total de cada concepto (y el total combinado si se
+ * pide); abajo, el total de cada mes. Las celdas clicables abren el registro
+ * de pago con ese socio, concepto y mes.
+ */
+export function MatrizControl({
+  titulo,
+  descripcion,
+  meses,
+  columnas,
+  filas,
+  totalCombinado = false,
+  onCelda,
+}: {
+  titulo: string;
+  descripcion: string;
+  meses: { nombre: string }[];
+  columnas: ColumnaControl[];
+  filas: FilaControl[];
+  totalCombinado?: boolean;
+  onCelda: (socioId: number, mes: string, concepto: string, valor: number) => void;
+}) {
+  const varias = columnas.length > 1;
+  const combinado = (f: FilaControl) => columnas.reduce((t, c) => t + totalFila(f, c.concepto), 0);
+  const totalGeneral = filas.reduce((t, f) => t + combinado(f), 0);
+
+  const celda = (f: FilaControl, mes: string, c: ColumnaControl, i: number) => {
+    const v = valorDe(f, c.concepto, mes);
+    const clases = `${i === 0 ? borde : ""} px-1 text-right text-[11px] tabular-nums ${v > 0 ? c.tono : ""}`;
+    if (!c.clicable) {
+      return (
+        <TableCell key={c.concepto} className={clases}>
+          <div className="min-w-[3.75rem]">{miles(v)}</div>
+        </TableCell>
+      );
+    }
+    return (
+      <TableCell key={c.concepto} className={`${clases} p-0.5`}>
+        <button
+          type="button"
+          onClick={() => onCelda(f.socio_id, mes, c.concepto, v)}
+          title={`${c.nombre} · ${f.nombre} · ${mes}${v > 0 ? ` · ${formatCOP(v)}` : " · sin pago"}`}
+          className="h-7 w-full min-w-[3.75rem] rounded px-1 text-right hover:ring-1 hover:ring-[var(--color-primary)]/50"
+        >
+          {miles(v)}
+        </button>
+      </TableCell>
+    );
+  };
+
+  return (
+    <Card className="rounded-[var(--radius-card)] border-[var(--color-border)] shadow-[var(--shadow-card)]">
+      <CardHeader>
+        <CardTitle className="text-base">
+          {titulo} · {filas.length} {filas.length === 1 ? "socio" : "socios"}
+        </CardTitle>
+        <CardDescription>{descripcion}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead rowSpan={varias ? 2 : 1} className="sticky left-0 z-10 bg-[var(--color-surface)] align-bottom">
+                Socio
+              </TableHead>
+              {meses.map((m) => (
+                <TableHead key={m.nombre} colSpan={columnas.length} className={`${borde} px-1 text-center text-xs`}>
+                  {cortaMes(m.nombre)}
+                </TableHead>
+              ))}
+              <TableHead colSpan={columnas.length} className={`${borde} text-center`}>
+                Total
+              </TableHead>
+              {totalCombinado && (
+                <TableHead rowSpan={varias ? 2 : 1} className={`${borde} text-right align-bottom`}>
+                  Total fila
+                </TableHead>
+              )}
+            </TableRow>
+            {varias && (
+              <TableRow>
+                {[...meses, { nombre: "total" }].map((m) => (
+                  <Fragment key={m.nombre}>
+                    {columnas.map((c, i) => (
+                      <TableHead
+                        key={c.concepto}
+                        title={c.nombre}
+                        className={`h-6 ${i === 0 ? borde : ""} px-1 text-right text-[10px] text-[var(--color-muted)]`}
+                      >
+                        {c.letra}
+                      </TableHead>
+                    ))}
+                  </Fragment>
+                ))}
+              </TableRow>
+            )}
+          </TableHeader>
+          <TableBody>
+            {filas.map((f) => (
+              <TableRow key={f.socio_id}>
+                <TableCell
+                  className="sticky left-0 z-10 max-w-[11rem] truncate bg-[var(--color-surface)] text-xs font-medium"
+                  title={f.nombre}
+                >
+                  {f.nombre}
+                </TableCell>
+                {meses.map((m) => (
+                  <Fragment key={m.nombre}>{columnas.map((c, i) => celda(f, m.nombre, c, i))}</Fragment>
+                ))}
+                {columnas.map((c, i) => (
+                  <TableCell
+                    key={c.concepto}
+                    className={`${i === 0 ? borde : ""} px-1 text-right text-xs font-semibold tabular-nums`}
+                  >
+                    {miles(totalFila(f, c.concepto))}
+                  </TableCell>
+                ))}
+                {totalCombinado && (
+                  <TableCell className={`${borde} px-1 text-right text-xs font-semibold tabular-nums`}>
+                    {miles(combinado(f))}
+                  </TableCell>
+                )}
+              </TableRow>
+            ))}
+            {filas.length === 0 && (
+              <TableRow>
+                <TableCell
+                  colSpan={1 + (meses.length + 1) * columnas.length + (totalCombinado ? 1 : 0)}
+                  className="py-6 text-center text-sm text-[var(--color-muted)]"
+                >
+                  Sin socios con este filtro
+                </TableCell>
+              </TableRow>
+            )}
+            {filas.length > 0 && (
+              <TableRow data-total className="bg-[var(--color-background)] font-semibold hover:bg-[var(--color-background)]">
+                <TableCell className="sticky left-0 z-10 bg-[var(--color-background)] text-xs">Total del mes</TableCell>
+                {meses.map((m) => (
+                  <Fragment key={m.nombre}>
+                    {columnas.map((c, i) => (
+                      <TableCell
+                        key={c.concepto}
+                        className={`${i === 0 ? borde : ""} px-1 text-right text-[11px] tabular-nums`}
+                      >
+                        <div className="min-w-[3.75rem]">{miles(totalMes(filas, c.concepto, m.nombre))}</div>
+                      </TableCell>
+                    ))}
+                  </Fragment>
+                ))}
+                {columnas.map((c, i) => (
+                  <TableCell key={c.concepto} className={`${i === 0 ? borde : ""} px-1 text-right text-xs tabular-nums`}>
+                    {formatCOP(totalConcepto(filas, c.concepto))}
+                  </TableCell>
+                ))}
+                {totalCombinado && (
+                  <TableCell className={`${borde} px-1 text-right text-xs tabular-nums`}>{formatCOP(totalGeneral)}</TableCell>
+                )}
+              </TableRow>
+            )}
+          </TableBody>
+        </Table>
+      </CardContent>
+    </Card>
+  );
+}
