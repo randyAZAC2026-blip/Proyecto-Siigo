@@ -176,7 +176,9 @@ export function RegistrarPagoModal({ open, onClose, onGuardado, preset, titulo }
   );
 
   const socioSel = (socios.data ?? []).find((s) => String(s.id) === socioId);
-  const totalObjetivo = preset.valor ?? 0;
+  // Solo un movimiento del banco fija un total a cuadrar. Sin banco (p. ej. desde
+  // Control de pagos) el valor del preset es apenas una sugerencia para la línea.
+  const totalObjetivo = desdeExtracto ? preset.valor ?? 0 : 0;
   const totalAsignado = lineas.reduce((a, l) => a + signo(l.concepto) * parseCOP(l.valor), 0);
   const hayEnSentido = lineas.some((l) => l.concepto && sentidoDe(l.concepto) === direccion && parseCOP(l.valor) > 0);
   const restante = totalObjetivo - totalAsignado;
@@ -302,15 +304,6 @@ export function RegistrarPagoModal({ open, onClose, onGuardado, preset, titulo }
     }));
     if (preparadas.length === 0)
       return setError("Ingresa al menos un concepto con su valor");
-
-    // Registro manual (sin movimiento del banco): se puede guardar distinto al
-    // total sugerido, pero se pregunta.
-    if (!desdeExtracto && totalObjetivo > 0 && totalAsignado !== totalObjetivo) {
-      const diff = totalObjetivo - totalAsignado;
-      if (!confirm(
-        `El total desglosado (${formatCOP(totalAsignado)}) es distinto al del extracto (${formatCOP(totalObjetivo)}). Diferencia: ${formatCOP(diff)}. ¿Guardar de todas formas?`,
-      )) return;
-    }
 
     setEnviando(true);
     try {
