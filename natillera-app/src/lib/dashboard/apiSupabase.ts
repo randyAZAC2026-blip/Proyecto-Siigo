@@ -191,9 +191,10 @@ async function crearPrestamo(p: {
   fecha: string;
   intereses_descontados?: number;
   notas?: string;
+  periodo_id?: number | null;
 }) {
   requireSupabaseEnv();
-  return q<{ ok: true; prestamo_id: number; entregado: number }>(
+  const r = await q<{ ok: true; prestamo_id: number; entregado: number }>(
     supabase.rpc("natillera_crear_prestamo", {
       p_socio_id: p.socio_id,
       p_monto: p.monto,
@@ -202,6 +203,24 @@ async function crearPrestamo(p: {
       p_notas: p.notas ?? null,
     }),
   );
+  if (p.periodo_id != null) {
+    // La función de la base no recibe el mes: se le pone al préstamo y a sus
+    // intereses descontados para que salgan en ese mes del Control de pagos.
+    const [prest, abonos] = await Promise.all([
+      q<{ transaccion_id: number | null }>(
+        supabase.from("prestamos").select("transaccion_id").eq("id", r.prestamo_id).single(),
+      ),
+      q<{ transaccion_id: number | null }[]>(
+        supabase.from("abonos_prestamos").select("transaccion_id").eq("prestamo_id", r.prestamo_id),
+      ),
+    ]);
+    const ids = [prest.transaccion_id, ...abonos.map((a) => a.transaccion_id)].filter((x): x is number => x != null);
+    if (ids.length > 0) {
+      const { error } = await supabase.from("transacciones").update({ periodo_id: p.periodo_id }).in("id", ids);
+      if (error) throw new Error(`El préstamo #${r.prestamo_id} quedó creado, pero sin mes: ${error.message}`);
+    }
+  }
+  return r;
 }
 
 /** Salidas del banco aún sin conciliar (para entregar un préstamo por banco). */

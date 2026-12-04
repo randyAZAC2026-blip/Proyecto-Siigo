@@ -8,6 +8,7 @@ import { InformeLayout } from "@/components/informes/InformeLayout";
 import type { ItemResumen } from "@/components/informes/ResumenInforme";
 import { MatrizControl } from "@/components/control/MatrizControl";
 import { PagosCeldaModal } from "@/components/control/PagosCeldaModal";
+import { PrestamoEfectivoModal } from "@/components/control/PrestamoEfectivoModal";
 import { RegistrarPagoModal, type PagoPreset } from "@/components/dashboard/RegistrarPagoModal";
 import {
   hojaControl,
@@ -49,9 +50,9 @@ const PESTANAS: Record<
     etiqueta: "Préstamos / Intereses",
     titulo: "Préstamos, abonos e intereses",
     descripcion:
-      "Cada mes: préstamo entregado (P), abono a capital (Ab) e intereses pagados (I). Los préstamos se crean en Préstamos; clic en una celda vacía de Ab o I para registrar.",
+      "Cada mes: préstamo entregado (P), abono a capital (Ab) e intereses pagados (I). Clic en una celda vacía de P para registrar un préstamo en efectivo, o de Ab o I para un pago.",
     columnas: [
-      { concepto: "PRESTAMO", letra: "P", nombre: "Préstamo", tono: ROJO, registrable: false, editable: false },
+      { concepto: "PRESTAMO", letra: "P", nombre: "Préstamo", tono: ROJO, registrable: true, editable: false },
       { concepto: "ABONO_PRESTAMO", letra: "Ab", nombre: "Abono capital", tono: AZUL, registrable: true, editable: false },
       { concepto: "INTERESES_PRESTAMO", letra: "I", nombre: "Intereses", tono: VERDE, registrable: true, editable: false },
     ],
@@ -69,6 +70,9 @@ export function ControlPagosPage({ onVolver: _onVolver }: { onVolver?: () => voi
   const [busqueda, setBusqueda] = useState("");
   const [preset, setPreset] = useState<PagoPreset | null>(null);
   const [celda, setCelda] = useState<{ socioId: number; mes: string; concepto: string } | null>(null);
+  // Préstamo en efectivo desde una celda de la columna P.
+  const [prestamoNuevo, setPrestamoNuevo] = useState<{ socioId: number; mes: string } | null>(null);
+  const tasas = useApi(() => api.tasasPrestamo(), []);
 
   const socios = useApi(() => api.socios(), []);
   const periodos = useApi(() => api.periodos(), []);
@@ -106,9 +110,14 @@ export function ControlPagosPage({ onVolver: _onVolver }: { onVolver?: () => voi
   }, [bloqueados, periodos.data]);
   const totalBloqueado = (bloqueados ?? []).reduce((t, b) => t + b.valor, 0);
   const conBloqueo = useMemo(() => new Set((bloqueados ?? []).map((b) => b.socio_id)), [bloqueados]);
+  const conPrestamos = useMemo(
+    () => new Set([prestamo, abonos, intereses].flatMap((m) => (m?.socios ?? []).filter((s) => s.total > 0).map((s) => s.socio_id))),
+    [prestamo, abonos, intereses],
+  );
 
   // Ahorro y actividades: todos los socios activos (para registrar los meses en
-  // blanco) y los retirados que tengan algo. Préstamos: solo quien tenga movimientos.
+  // blanco) y los retirados que tengan algo. Préstamos igual, para poder
+  // registrar un préstamo en efectivo a quien aún no tiene ninguno.
   const tablas = useMemo<Record<Pestana, FilaControl[]>>(() => {
     const persona = (id: number) => sociosPorId.get(id)?.tipo === "persona";
     const activoOConValores = (id: number, con: boolean) =>
@@ -125,14 +134,16 @@ export function ControlPagosPage({ onVolver: _onVolver }: { onVolver?: () => voi
       actividades: unirMatrices([{ concepto: "ACTIVIDADES", matriz: actividades }], activoOConValores),
       prestamos: unirMatrices(
         [
+          // Ahorro solo aporta la lista de socios (no es columna de esta tabla).
+          { concepto: "_SOCIOS", matriz: ahorro },
           { concepto: "PRESTAMO", matriz: prestamo },
           { concepto: "ABONO_PRESTAMO", matriz: abonos },
           { concepto: "INTERESES_PRESTAMO", matriz: intereses },
         ],
-        (id, con) => persona(id) && con,
+        (id) => activoOConValores(id, conPrestamos.has(id)),
       ),
     };
-  }, [ahorro, rifa, actividades, prestamo, abonos, intereses, sociosPorId, conBloqueo]);
+  }, [ahorro, rifa, actividades, prestamo, abonos, intereses, sociosPorId, conBloqueo, conPrestamos]);
 
   const config = PESTANAS[pestana];
   const filas = useMemo(() => {
@@ -179,6 +190,7 @@ export function ControlPagosPage({ onVolver: _onVolver }: { onVolver?: () => voi
   }
 
   function registrar(socioId: number, mes: string, concepto: string) {
+    if (concepto === "PRESTAMO") return setPrestamoNuevo({ socioId, mes });
     const periodo = periodoPorNombre.get(mes);
     const socio = sociosPorId.get(socioId);
     const nombre = columnaDe(concepto)?.nombre ?? concepto;
@@ -278,6 +290,15 @@ export function ControlPagosPage({ onVolver: _onVolver }: { onVolver?: () => voi
             setCelda(null);
             registrar(celda.socioId, celda.mes, celda.concepto);
           }}
+        />
+      )}
+      {prestamoNuevo && periodoPorNombre.get(prestamoNuevo.mes) && (
+        <PrestamoEfectivoModal
+          socio={{ id: prestamoNuevo.socioId, nombre: sociosPorId.get(prestamoNuevo.socioId)?.nombre ?? "" }}
+          periodo={periodoPorNombre.get(prestamoNuevo.mes)!}
+          tasa={tasas.data?.socios ?? null}
+          onClose={() => setPrestamoNuevo(null)}
+          onGuardado={datos.reload}
         />
       )}
       {preset && (

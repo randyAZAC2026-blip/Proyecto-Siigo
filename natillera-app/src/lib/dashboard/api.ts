@@ -1004,6 +1004,8 @@ const apiHttp = {
     fecha: string;
     intereses_descontados?: number;
     notas?: string;
+    /** Mes en que aparece en Control de pagos (el préstamo y sus intereses descontados). */
+    periodo_id?: number | null;
   }): Promise<{ ok: true; prestamo_id: number; entregado: number }> => soloNube(),
   egresosPendientes: (): Promise<Extracto[]> => soloNube(),
 
