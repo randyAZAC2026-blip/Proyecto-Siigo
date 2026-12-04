@@ -20,10 +20,12 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { formatCOP } from "@/lib/natillera/format";
-import { api, type Deudor, type MatrizPrestamos } from "@/lib/dashboard/api";
+import { api, type Deudor, type MatrizPrestamos, type Socio } from "@/lib/dashboard/api";
 import { useApi } from "@/lib/dashboard/useApi";
 import { USA_SUPABASE } from "@/lib/dashboard/api";
 import { DetalladoPrestamosButton } from "@/components/dashboard/DetalladoPrestamosButton";
+import { BotonQuitarSocio, RetiradosOcultos } from "@/components/dashboard/RetiradosOcultos";
+import { QuitarSocioModal } from "@/components/dashboard/QuitarSocioModal";
 
 type Orden = "saldo_desc" | "nombre";
 
@@ -54,6 +56,15 @@ export function PrestamosPage({ onVolver, modoSocio = false }: { onVolver?: () =
   const [busqueda, setBusqueda] = useState("");
   const [orden, setOrden] = useState<Orden>("saldo_desc");
   const [abiertos, setAbiertos] = useState<Set<number>>(new Set());
+  // Retirados: ocultos salvo que se pidan; se puede quitar a un socio desde su nombre.
+  const sociosQ = useApi(() => (modoSocio ? Promise.resolve([] as Socio[]) : api.socios()), [modoSocio]);
+  const [verRetirados, setVerRetirados] = useState(false);
+  const [aQuitar, setAQuitar] = useState<Socio | null>(null);
+  const retirados = useMemo(
+    () => new Set((sociosQ.data ?? []).filter((x) => x.estado === "inactivo").map((x) => x.id)),
+    [sociosQ.data],
+  );
+  const quitar = modoSocio ? undefined : (id: number) => setAQuitar(sociosQ.data?.find((x) => x.id === id) ?? null);
 
   const loading = deudoresQ.loading || matrizQ.loading;
   const error = deudoresQ.error || matrizQ.error;
@@ -72,7 +83,7 @@ export function PrestamosPage({ onVolver, modoSocio = false }: { onVolver?: () =
     });
   }
 
-  const filas: FilaSocio[] = useMemo(() => {
+  const todas: FilaSocio[] = useMemo(() => {
     if (!deudoresQ.data) return [];
     const porSocio = new Map<number, FilaSocio>();
     for (const d of deudoresQ.data as Deudor[]) {
@@ -106,6 +117,11 @@ export function PrestamosPage({ onVolver, modoSocio = false }: { onVolver?: () =
     }
     return Array.from(porSocio.values());
   }, [deudoresQ.data]);
+  const filas = useMemo(
+    () => todas.filter((f) => verRetirados || !retirados.has(f.socio_id)),
+    [todas, verRetirados, retirados],
+  );
+  const filasRetirados = todas.filter((f) => retirados.has(f.socio_id));
 
   const filtradas = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
@@ -214,6 +230,14 @@ export function PrestamosPage({ onVolver, modoSocio = false }: { onVolver?: () =
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3 max-sm:px-3">
+            {!modoSocio && (
+              <RetiradosOcultos
+                n={filasRetirados.length}
+                ver={verRetirados}
+                onCambio={setVerRetirados}
+                porCobrar={verRetirados ? 0 : filasRetirados.reduce((t, f) => t + Math.max(0, f.saldo), 0)}
+              />
+            )}
             <div className={`flex flex-wrap gap-2 items-center ${modoSocio ? "hidden" : ""}`}>
               <div className="relative flex-1 min-w-[200px]">
                 <Search className="absolute left-2 top-1/2 -translate-y-1/2 size-4 text-[var(--color-muted)]" />
@@ -252,6 +276,7 @@ export function PrestamosPage({ onVolver, modoSocio = false }: { onVolver?: () =
                   matriz={matrizQ.data}
                   abierto={modoSocio || abiertos.has(f.socio_id)}
                   onToggle={() => toggle(f.socio_id)}
+                  onQuitar={quitar}
                 />
               ))}
               {filtradas.length === 0 && (
@@ -283,8 +308,9 @@ export function PrestamosPage({ onVolver, modoSocio = false }: { onVolver?: () =
                     key={f.socio_id}
                     fila={f}
                     matriz={matrizQ.data}
-                      abierto={modoSocio || abiertos.has(f.socio_id)}
+                    abierto={modoSocio || abiertos.has(f.socio_id)}
                     onToggle={() => toggle(f.socio_id)}
+                    onQuitar={quitar}
                   />
                 ))}
                 {filtradas.length === 0 && (
@@ -303,6 +329,15 @@ export function PrestamosPage({ onVolver, modoSocio = false }: { onVolver?: () =
           </CardContent>
         </Card>
       )}
+      <QuitarSocioModal
+        conservarAhorro
+        socio={aQuitar}
+        onClose={() => setAQuitar(null)}
+        onHecho={() => {
+          sociosQ.reload();
+          reload();
+        }}
+      />
     </div>
   );
 }
@@ -343,11 +378,13 @@ function TarjetaSocio({
   matriz,
   abierto,
   onToggle,
+  onQuitar,
 }: {
   fila: FilaSocio;
   matriz: MatrizPrestamos | null;
   abierto: boolean;
   onToggle: () => void;
+  onQuitar?: (socioId: number) => void;
 }) {
   const estadoBadge = badgeEstado(fila.estado);
   return (
@@ -383,6 +420,15 @@ function TarjetaSocio({
       {abierto && (
         <div className="border-t border-[var(--color-border)] bg-[var(--color-primary)]/5 p-3">
           <Detalle fila={fila} matriz={matriz} />
+          {onQuitar && (
+            <button
+              type="button"
+              onClick={() => onQuitar(fila.socio_id)}
+              className="mt-2 text-xs text-[var(--color-destructive)] underline-offset-2 hover:underline"
+            >
+              Quitar a {fila.socio}
+            </button>
+          )}
         </div>
       )}
     </li>
@@ -394,11 +440,13 @@ function FilaExpansible({
   matriz,
   abierto,
   onToggle,
+  onQuitar,
 }: {
   fila: FilaSocio;
   matriz: MatrizPrestamos | null;
   abierto: boolean;
   onToggle: () => void;
+  onQuitar?: (socioId: number) => void;
 }) {
   const estadoBadge = badgeEstado(fila.estado);
 
@@ -412,7 +460,12 @@ function FilaExpansible({
             <ChevronRight className="size-4 text-[var(--color-muted)]" />
           )}
         </TableCell>
-        <TableCell className="font-medium text-xs">{fila.socio}</TableCell>
+        <TableCell className="font-medium text-xs">
+          <span className="flex items-center gap-1">
+            {fila.socio}
+            {onQuitar && <BotonQuitarSocio nombre={fila.socio} onClick={() => onQuitar(fila.socio_id)} />}
+          </span>
+        </TableCell>
         <TableCell className="text-center text-xs">{fila.prestamos.length}</TableCell>
         <TableCell className="text-right tabular-nums text-xs">
           {formatCOP(fila.monto_prestado)}

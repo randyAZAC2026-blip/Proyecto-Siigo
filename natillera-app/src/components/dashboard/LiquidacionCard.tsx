@@ -9,8 +9,9 @@ import {
 } from "@/components/ui/table";
 import { formatCOP } from "@/lib/natillera/format";
 import type { Liquidacion } from "@/lib/dashboard/api";
+import { BotonQuitarSocio } from "@/components/dashboard/RetiradosOcultos";
 
-export function LiquidacionCard({ filas }: { filas: Liquidacion[] }) {
+export function LiquidacionCard({ filas, onQuitar }: { filas: Liquidacion[]; onQuitar?: (socioId: number) => void }) {
   const totales = filas.reduce(
     (acc, f) => ({
       ahorro: acc.ahorro + f.ahorro,
@@ -62,7 +63,12 @@ export function LiquidacionCard({ filas }: { filas: Liquidacion[] }) {
               .filter((f) => f.total_aportes > 0 || f.deducc_prestamo > 0 || f.deducc_multas > 0)
               .map((f) => (
                 <TableRow key={f.id}>
-                  <TableCell className="font-medium text-xs">{f.nombre}</TableCell>
+                  <TableCell className="font-medium text-xs">
+                    <span className="flex items-center gap-1">
+                      {f.nombre}
+                      {onQuitar && <BotonQuitarSocio nombre={f.nombre} onClick={() => onQuitar(f.id)} />}
+                    </span>
+                  </TableCell>
                   <TableCell className="text-right tabular-nums text-xs border-l">
                     {formatCOP(f.ahorro)}
                   </TableCell>

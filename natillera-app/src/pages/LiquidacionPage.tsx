@@ -1,15 +1,29 @@
+import { useMemo, useState } from "react";
 import { Wallet } from "lucide-react";
-import { api } from "@/lib/dashboard/api";
+import { api, type Socio } from "@/lib/dashboard/api";
 import { useApi } from "@/lib/dashboard/useApi";
 import { formatCOPCompacto } from "@/lib/natillera/format";
 import { InformeLayout } from "@/components/informes/InformeLayout";
 import { LiquidacionCard } from "@/components/dashboard/LiquidacionCard";
+import { RetiradosOcultos } from "@/components/dashboard/RetiradosOcultos";
+import { QuitarSocioModal } from "@/components/dashboard/QuitarSocioModal";
 
 export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void }) {
   const { data, loading, error, reload } = useApi(() => api.liquidacion(), []);
+  const socios = useApi(() => api.socios(), []);
+  const [verRetirados, setVerRetirados] = useState(false);
+  const [aQuitar, setAQuitar] = useState<Socio | null>(null);
+  const retirados = useMemo(
+    () => new Set((socios.data ?? []).filter((x) => x.estado === "inactivo").map((x) => x.id)),
+    [socios.data],
+  );
 
   // Mismo filtro que la tabla: solo socios con aportes o deudas.
-  const filas = (data ?? []).filter((f) => f.total_aportes > 0 || f.deducc_prestamo > 0 || f.deducc_multas > 0);
+  const conAlgo = (data ?? []).filter((f) => f.total_aportes > 0 || f.deducc_prestamo > 0 || f.deducc_multas > 0);
+  // Los retirados se ocultan (y salen de los totales) salvo que se pidan.
+  const ocultos = verRetirados ? [] : conAlgo.filter((f) => retirados.has(f.id));
+  const visibles = (data ?? []).filter((f) => verRetirados || !retirados.has(f.id));
+  const filas = conAlgo.filter((f) => verRetirados || !retirados.has(f.id));
   const s = (fn: (f: (typeof filas)[number]) => number) => filas.reduce((t, f) => t + fn(f), 0);
   const aportes = s((f) => f.total_aportes);
   const deducciones = s(
@@ -78,7 +92,27 @@ export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void 
         },
       ]}
     >
-      {data && <LiquidacionCard filas={data} />}
+      <div className="space-y-3">
+        <RetiradosOcultos
+          n={conAlgo.filter((f) => retirados.has(f.id)).length}
+          ver={verRetirados}
+          onCambio={setVerRetirados}
+          porCobrar={ocultos.reduce((t, f) => t + f.deducc_prestamo, 0)}
+          porDevolver={ocultos.reduce((t, f) => t + Math.max(0, f.neto_a_recibir), 0)}
+        />
+        {data && (
+          <LiquidacionCard filas={visibles} onQuitar={(id) => setAQuitar(socios.data?.find((x) => x.id === id) ?? null)} />
+        )}
+      </div>
+      <QuitarSocioModal
+        conservarAhorro
+        socio={aQuitar}
+        onClose={() => setAQuitar(null)}
+        onHecho={() => {
+          socios.reload();
+          reload();
+        }}
+      />
     </InformeLayout>
   );
 }
