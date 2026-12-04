@@ -10,6 +10,7 @@ import { MatrizControl } from "@/components/control/MatrizControl";
 import { PagosCeldaModal } from "@/components/control/PagosCeldaModal";
 import { PrestamoEfectivoModal } from "@/components/control/PrestamoEfectivoModal";
 import { RegistrarPagoModal, type PagoPreset } from "@/components/dashboard/RegistrarPagoModal";
+import { QuitarSocioModal } from "@/components/dashboard/QuitarSocioModal";
 import {
   hojaControl,
   totalConcepto,
@@ -73,6 +74,9 @@ export function ControlPagosPage({ onVolver: _onVolver }: { onVolver?: () => voi
   // Préstamo en efectivo desde una celda de la columna P.
   const [prestamoNuevo, setPrestamoNuevo] = useState<{ socioId: number; mes: string } | null>(null);
   const tasas = useApi(() => api.tasasPrestamo(), []);
+  // Retirados: ocultos salvo que se pidan; desde el nombre se quita a un socio.
+  const [verRetirados, setVerRetirados] = useState(false);
+  const [aQuitar, setAQuitar] = useState<Socio | null>(null);
 
   const socios = useApi(() => api.socios(), []);
   const periodos = useApi(() => api.periodos(), []);
@@ -115,13 +119,12 @@ export function ControlPagosPage({ onVolver: _onVolver }: { onVolver?: () => voi
     [prestamo, abonos, intereses],
   );
 
-  // Ahorro y actividades: todos los socios activos (para registrar los meses en
-  // blanco) y los retirados que tengan algo. Préstamos igual, para poder
-  // registrar un préstamo en efectivo a quien aún no tiene ninguno.
+  // Todos los socios activos (para registrar los meses en blanco y préstamos en
+  // efectivo a quien aún no tiene ninguno). Los retirados con algo, solo si se pide.
   const tablas = useMemo<Record<Pestana, FilaControl[]>>(() => {
     const persona = (id: number) => sociosPorId.get(id)?.tipo === "persona";
     const activoOConValores = (id: number, con: boolean) =>
-      persona(id) && (con || sociosPorId.get(id)?.estado !== "inactivo");
+      persona(id) && (sociosPorId.get(id)?.estado !== "inactivo" || (verRetirados && con));
     return {
       ahorro: unirMatrices(
         [
@@ -143,7 +146,7 @@ export function ControlPagosPage({ onVolver: _onVolver }: { onVolver?: () => voi
         (id) => activoOConValores(id, conPrestamos.has(id)),
       ),
     };
-  }, [ahorro, rifa, actividades, prestamo, abonos, intereses, sociosPorId, conBloqueo, conPrestamos]);
+  }, [ahorro, rifa, actividades, prestamo, abonos, intereses, sociosPorId, conBloqueo, conPrestamos, verRetirados]);
 
   const config = PESTANAS[pestana];
   const filas = useMemo(() => {
@@ -169,7 +172,7 @@ export function ControlPagosPage({ onVolver: _onVolver }: { onVolver?: () => voi
       { label: "Prestado", valor: formatCOPCompacto(t("PRESTAMO")) },
       { label: "Abonado a capital", valor: formatCOPCompacto(t("ABONO_PRESTAMO")) },
       { label: "Intereses pagados", valor: formatCOPCompacto(t("INTERESES_PRESTAMO")) },
-      { label: "Socios con préstamo", valor: String(tablas.prestamos.length) },
+      { label: "Socios con préstamo", valor: String(tablas.prestamos.filter((f) => conPrestamos.has(f.socio_id)).length) },
     ];
   })();
 
@@ -181,6 +184,7 @@ export function ControlPagosPage({ onVolver: _onVolver }: { onVolver?: () => voi
         .sort((a, b) => Number(a.estado === "inactivo") - Number(b.estado === "inactivo") || a.nombre.localeCompare(b.nombre, "es")),
     [socios.data],
   );
+  const nRetirados = (socios.data ?? []).filter((s) => s.tipo === "persona" && s.estado === "inactivo").length;
   const columnaDe = (concepto: string) => config.columnas.find((c) => c.concepto === concepto);
 
   /** Con valor: ver y corregir sus pagos. Vacía: registrar un pago nuevo. */
@@ -248,6 +252,15 @@ export function ControlPagosPage({ onVolver: _onVolver }: { onVolver?: () => voi
             aria-label="Buscar socio"
             className="sm:max-w-xs"
           />
+          {nRetirados > 0 && (
+            <label
+              className="flex items-center gap-1.5 text-xs text-[var(--color-muted)]"
+              title="Mientras estén ocultos, sus pagos no se cuentan en los totales de la tabla."
+            >
+              <input type="checkbox" checked={verRetirados} onChange={(e) => setVerRetirados(e.target.checked)} />
+              Ver retirados ({nRetirados})
+            </label>
+          )}
         </div>
       }
     >
@@ -260,6 +273,7 @@ export function ControlPagosPage({ onVolver: _onVolver }: { onVolver?: () => voi
         totalCombinado={config.totalCombinado}
         bloqueadoDe={(socioId, concepto, mes) => (concepto === "AHORRO" ? bloqueadoPor.get(`${socioId}|${mes}`) ?? 0 : 0)}
         onCelda={abrirCelda}
+        onSocio={(id) => setAQuitar(sociosPorId.get(id) ?? null)}
       />
       {celda && periodoPorNombre.get(celda.mes) && (
         <PagosCeldaModal
@@ -292,6 +306,15 @@ export function ControlPagosPage({ onVolver: _onVolver }: { onVolver?: () => voi
           }}
         />
       )}
+      <QuitarSocioModal
+        conservarAhorro
+        socio={aQuitar}
+        onClose={() => setAQuitar(null)}
+        onHecho={() => {
+          socios.reload();
+          datos.reload();
+        }}
+      />
       {prestamoNuevo && periodoPorNombre.get(prestamoNuevo.mes) && (
         <PrestamoEfectivoModal
           socio={{ id: prestamoNuevo.socioId, nombre: sociosPorId.get(prestamoNuevo.socioId)?.nombre ?? "" }}

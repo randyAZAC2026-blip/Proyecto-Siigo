@@ -1,5 +1,5 @@
 import { Fragment } from "react";
-import { Lock } from "lucide-react";
+import { Lock, UserMinus } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatCOP } from "@/lib/natillera/format";
@@ -31,6 +31,7 @@ export function MatrizControl({
   totalCombinado = false,
   bloqueadoDe,
   onCelda,
+  onSocio,
 }: {
   titulo: string;
   descripcion: string;
@@ -42,6 +43,8 @@ export function MatrizControl({
   bloqueadoDe?: (socioId: number, concepto: string, mes: string) => number;
   /** `valor` incluye lo bloqueado: con algo (> 0) se abren sus pagos. */
   onCelda: (socioId: number, mes: string, concepto: string, valor: number) => void;
+  /** Botón al lado del nombre para quitar al socio. */
+  onSocio?: (socioId: number) => void;
 }) {
   const varias = columnas.length > 1;
   const combinado = (f: FilaControl) => columnas.reduce((t, c) => t + totalFila(f, c.concepto), 0);
@@ -137,7 +140,21 @@ export function MatrizControl({
                   className="sticky left-0 z-10 max-w-[8rem] min-[2200px]:max-w-[14rem] truncate bg-[var(--color-surface)] text-xs font-medium"
                   title={f.nombre}
                 >
-                  {f.nombre}
+                  <div className="flex items-center gap-1">
+                    <span className="min-w-0 truncate">{f.nombre}</span>
+                    {onSocio && (
+                      <button
+                        type="button"
+                        data-print="hide"
+                        onClick={() => onSocio(f.socio_id)}
+                        title={`Quitar a ${f.nombre}`}
+                        aria-label={`Quitar a ${f.nombre}`}
+                        className="shrink-0 rounded p-0.5 text-[var(--color-muted)]/60 hover:bg-[var(--color-destructive)]/10 hover:text-[var(--color-destructive)]"
+                      >
+                        <UserMinus className="size-3" />
+                      </button>
+                    )}
+                  </div>
                 </TableCell>
                 {meses.map((m) => (
                   <Fragment key={m.nombre}>{columnas.map((c, i) => celda(f, m.nombre, c, i))}</Fragment>

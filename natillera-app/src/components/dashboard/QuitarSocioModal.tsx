@@ -23,10 +23,13 @@ export function QuitarSocioModal({
   socio,
   onClose,
   onHecho,
+  conservarAhorro = false,
 }: {
   socio: Socio | null;
   onClose: () => void;
   onHecho: () => void;
+  /** Retirar sin borrar nada (solo deja de aparecer); se puede reactivar. */
+  conservarAhorro?: boolean;
 }) {
   const [historial, setHistorial] = useState<HistorialRegistrado | null>(null);
   const [ahorro, setAhorro] = useState<AhorroSocio | null>(null);
@@ -81,7 +84,13 @@ export function QuitarSocioModal({
     }
   }
 
-  const avisoAhorro = ahorro && conAhorro && (
+  const avisoAhorro = conservarAhorro ? (
+    <p className="rounded-md border border-[var(--color-border)] bg-[var(--color-background)] p-2">
+      No se borra nada: sus pagos y préstamos quedan como están y se puede reactivar.
+      {conAhorro && ` Su ahorro (${formatCOP(socio?.ahorro ?? 0)}) sigue sumando; si se le devolvió, bloquéalo desde su celda de ahorro.`}
+      {(socio?.saldo_prestamos ?? 0) > 0 && ` Aún debe ${formatCOP(socio!.saldo_prestamos)} en préstamos.`}
+    </p>
+  ) : ahorro && conAhorro && (
     <p className="rounded-md border border-[var(--color-destructive)]/40 bg-[var(--color-destructive)]/5 p-2">
       Se borran sus <span className="font-semibold">{ahorro.pagos} pagos de ahorro ({formatCOP(ahorro.valor)})</span>:
       su ahorro queda en $0.
@@ -92,6 +101,14 @@ export function QuitarSocioModal({
   );
 
   function retirar() {
+    if (conservarAhorro) {
+      if (!confirm(`¿Retirar a ${socio!.nombre}? No se borra nada; deja de aparecer y se puede reactivar.`)) return;
+      void ejecutar(async () => {
+        await api.cambiarEstadoSocio(socio!.id, "inactivo");
+        return "Socio retirado: ya no aparece en Control de pagos. Sus pagos no se tocaron.";
+      });
+      return;
+    }
     const texto = retirado
       ? `¿Poner en cero el ahorro de ${socio!.nombre}? Se borran ${ahorro!.pagos} pagos (${formatCOP(ahorro!.valor)}).`
       : `¿Retirar a ${socio!.nombre}?${conAhorro ? ` Se borran ${ahorro!.pagos} pagos de ahorro (${formatCOP(ahorro!.valor)}).` : ""}`;
@@ -144,14 +161,16 @@ export function QuitarSocioModal({
                   <span className="font-semibold">No se puede borrar del todo:</span> tiene {tiene.join(", ")}.
                 </p>
                 {retirado ? (
-                  conAhorro ? (
+                  conAhorro && !conservarAhorro ? (
                     <>
                       <p className="text-[var(--color-muted)]">Ya está retirado, pero todavía le queda ahorro.</p>
                       {avisoAhorro}
                     </>
                   ) : (
                     <p className="text-[var(--color-muted)]">
-                      Ya está retirado y su ahorro está en $0. Puedes reactivarlo (el ahorro borrado no vuelve).
+                      {conservarAhorro
+                        ? "Ya está retirado. Puedes reactivarlo."
+                        : "Ya está retirado y su ahorro está en $0. Puedes reactivarlo (el ahorro borrado no vuelve)."}
                     </p>
                   )
                 ) : (
@@ -193,13 +212,13 @@ export function QuitarSocioModal({
               Borrar socio
             </Button>
           )}
-          {!hecho && listo && !sePuedeBorrar && (!retirado || conAhorro) && (
+          {!hecho && listo && !sePuedeBorrar && (!retirado || (conAhorro && !conservarAhorro)) && (
             <Button variant="destructive" disabled={enviando} onClick={retirar}>
               <UserMinus />
               {retirado ? "Poner ahorro en cero" : "Retirar"}
             </Button>
           )}
-          {!hecho && listo && !sePuedeBorrar && retirado && !conAhorro && (
+          {!hecho && listo && !sePuedeBorrar && retirado && (!conAhorro || conservarAhorro) && (
             <Button
               disabled={enviando}
               onClick={() =>
