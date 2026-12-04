@@ -15,6 +15,7 @@ import {
 const cortaMes = (n: string) => n.charAt(0) + n.slice(1, 3).toLowerCase();
 const miles = (v: number) => (v > 0 ? formatCOP(v).replace("$", "").trim() : "");
 const borde = "border-l border-[var(--color-border)]";
+const PENDIENTE = "bg-[#f6d3a8]";
 
 /**
  * Socio × mes con una o dos columnas por mes (p. ej. Ahorro y Rifa chance).
@@ -53,7 +54,8 @@ export function MatrizControl({
   const celda = (f: FilaControl, mes: string, c: ColumnaControl, i: number) => {
     const v = valorDe(f, c.concepto, mes);
     const b = bloqueadoDe?.(f.socio_id, c.concepto, mes) ?? 0;
-    const clases = `${i === 0 ? borde : ""} px-0.5 text-right text-[10.5px] tabular-nums ${v > 0 ? c.tono : ""}`;
+    const pendiente = v === 0 && b === 0 && !!c.pendienteSiVacia;
+    const clases = `${i === 0 ? borde : ""} px-0.5 text-right text-[10.5px] tabular-nums ${v > 0 ? c.tono : pendiente ? PENDIENTE : ""}`;
     // Con valor: ver/corregir sus pagos. Vacía: registrar, si el concepto lo permite.
     if (v === 0 && b === 0 && !c.registrable) {
       return (
@@ -67,7 +69,7 @@ export function MatrizControl({
         <button
           type="button"
           onClick={() => onCelda(f.socio_id, mes, c.concepto, v + b)}
-          title={`${c.nombre} · ${f.nombre} · ${mes}${v > 0 ? ` · ${formatCOP(v)}` : ""}${b > 0 ? ` · ${formatCOP(b)} bloqueado (no suma)` : ""}${v + b > 0 ? " · clic para ver o corregir" : " · sin pago: clic para registrar"}`}
+          title={`${pendiente ? "Pendiente · " : ""}${c.nombre} · ${f.nombre} · ${mes}${v > 0 ? ` · ${formatCOP(v)}` : ""}${b > 0 ? ` · ${formatCOP(b)} bloqueado (no suma)` : ""}${v + b > 0 ? " · clic para ver o corregir" : " · sin pago: clic para registrar"}`}
           className="h-7 w-full min-w-[2.5rem] rounded px-0.5 text-right hover:ring-1 hover:ring-[var(--color-primary)]/50"
         >
           {v > 0 ? (

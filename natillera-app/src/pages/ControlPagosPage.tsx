@@ -22,7 +22,7 @@ import {
 type Pestana = "ahorro" | "actividades" | "prestamos";
 
 const VERDE = "bg-[var(--color-success)]/15 text-[#2e6b4c]";
-const AMBAR = "bg-[var(--color-warning)]/15 text-[#7a5418]";
+const CELESTE = "bg-[#dde8f3] text-[#2c4f72]";
 const ROJO = "bg-[var(--color-destructive)]/10 text-[#8a2f28]";
 const AZUL = "bg-[var(--color-primary)]/10 text-[var(--color-primary)]";
 
@@ -33,18 +33,18 @@ const PESTANAS: Record<
   ahorro: {
     etiqueta: "Ahorro / Rifa chance",
     titulo: "Ahorro y rifa chance",
-    descripcion: "Cada mes: ahorro (A) y rifa chance (R). En blanco: sin pago. Clic en una celda para registrar el pago de ese mes.",
+    descripcion: "Cada mes: ahorro (A) y rifa chance (R). En naranja: pendiente (sin pago). Clic en una celda para registrar el pago de ese mes.",
     columnas: [
-      { concepto: "AHORRO", letra: "A", nombre: "Ahorro", tono: VERDE, registrable: true, editable: true },
-      { concepto: "RIFA_CHANCE", letra: "R", nombre: "Rifa chance", tono: AMBAR, registrable: true, editable: true },
+      { concepto: "AHORRO", letra: "A", nombre: "Ahorro", tono: VERDE, registrable: true, editable: true, pendienteSiVacia: true },
+      { concepto: "RIFA_CHANCE", letra: "R", nombre: "Rifa chance", tono: CELESTE, registrable: true, editable: true, pendienteSiVacia: true },
     ],
     totalCombinado: true,
   },
   actividades: {
     etiqueta: "Actividades",
     titulo: "Actividades",
-    descripcion: "Lo pagado en actividades, en el mes de cada actividad. Clic en una celda para registrar un pago.",
-    columnas: [{ concepto: "ACTIVIDADES", letra: "Act", nombre: "Actividades", tono: VERDE, registrable: true, editable: true }],
+    descripcion: "Lo pagado en actividades, en el mes de cada actividad. En naranja: pendiente. Clic en una celda para registrar un pago.",
+    columnas: [{ concepto: "ACTIVIDADES", letra: "Act", nombre: "Actividades", tono: VERDE, registrable: true, editable: true, pendienteSiVacia: true }],
     totalCombinado: false,
   },
   prestamos: {

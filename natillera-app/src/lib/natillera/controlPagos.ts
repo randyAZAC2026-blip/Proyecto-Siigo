@@ -14,6 +14,8 @@ export interface ColumnaControl {
   registrable: boolean;
   /** Sus pagos se pueden repartir, mover o quitar desde la celda. */
   editable: boolean;
+  /** Celda vacía = pago pendiente: se pinta de naranja. */
+  pendienteSiVacia?: boolean;
 }
 
 /** Un socio con sus valores por concepto y mes. */
