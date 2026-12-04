@@ -1,17 +1,31 @@
 import type { PrestamoDetallado } from "@/lib/dashboard/api";
 
 /**
- * Intereses de un préstamo según la regla de la natillera: cada mes se cobra
- * la tasa sobre el MONTO PRESTADO (fijo, aunque haya abonado capital).
- * Se cuenta un mes por cada aniversario mensual desde el desembolso que cae
- * antes de la fecha de corte; el mes en curso cuenta completo.
+ * Intereses de un préstamo según la regla de la natillera:
+ *   · Corte cada mes el mismo día del desembolso.
+ *   · El interés del primer mes se descuenta al prestar (tasa × monto).
+ *   · Desde el segundo mes: tasa × saldo de capital en ese corte (si abonó
+ *     antes del corte, el interés de ese mes ya baja).
+ * Se causan cortes hasta la fecha de corte indicada, el pago que saldó el
+ * capital o hoy (lo que corresponda).
  */
+export interface CorteInteres {
+  /** 0 = el del desembolso (descontado al prestar). */
+  n: number;
+  fecha: string;
+  /** Saldo de capital sobre el que se cobra. */
+  saldo: number;
+  interes: number;
+}
+
 export interface CalculoIntereses {
   tasa: number;
-  /** Fecha de corte: la indicada, la del pago que saldó el capital, o hoy. */
+  /** Hasta cuándo se causan cortes: la indicada, la del pago que saldó el capital, o hoy. */
   hasta: string;
-  meses: number;
+  cortes: CorteInteres[];
+  /** Interés del próximo corte con el saldo de hoy (0 si ya pagó el capital). */
   interesMensual: number;
+  proximoCorte: string | null;
   debioPagar: number;
   pagado: number;
   /** debioPagar − pagado: positivo = debe; negativo = pagó de más. */
@@ -32,13 +46,6 @@ export function sumarMeses(fecha: string, n: number): string {
   return `${anio}-${dosDigitos(mes + 1)}-${dosDigitos(Math.min(d, ultimo))}`;
 }
 
-/** Meses de interés entre el desembolso y la fecha de corte (mínimo 1). */
-export function mesesDeInteres(desde: string, hasta: string): number {
-  let n = 0;
-  while (n < 600 && sumarMeses(desde, n) < hasta) n++;
-  return Math.max(1, n);
-}
-
 /** Fecha del abono con el que el capital quedó en cero, o null si aún debe. */
 export function fechaSaldado(p: PrestamoDetallado): string | null {
   let acumulado = 0;
@@ -52,6 +59,12 @@ export function fechaSaldado(p: PrestamoDetallado): string | null {
   return null;
 }
 
+/** Saldo de capital después de los abonos hechos hasta esa fecha (incluida). */
+export function saldoAl(p: PrestamoDetallado, fecha: string): number {
+  const abonado = p.abonos.filter((a) => a.fecha && a.fecha <= fecha).reduce((t, a) => t + a.capital, 0);
+  return Math.max(0, p.monto_prestado - abonado);
+}
+
 export function calcularIntereses(
   p: PrestamoDetallado,
   opciones: { tasa?: number | null; hasta?: string | null; tasaPorDefecto?: number | null; hoy?: string } = {},
@@ -59,20 +72,44 @@ export function calcularIntereses(
   const hoy = opciones.hoy ?? new Date().toISOString().slice(0, 10);
   const tasa = opciones.tasa ?? p.tasa ?? opciones.tasaPorDefecto ?? 0;
   const hasta = opciones.hasta || fechaSaldado(p) || hoy;
-  const meses = p.fecha_desembolso ? mesesDeInteres(p.fecha_desembolso, hasta) : 0;
-  const interesMensual = Math.round(tasa * p.monto_prestado);
-  const debioPagar = meses * interesMensual;
-  const pagado = p.abonos.reduce((t, a) => t + a.intereses, 0);
   const capitalAbonado = p.abonos.reduce((t, a) => t + a.capital, 0);
+  const saldoCapital = Math.max(0, p.monto_prestado - capitalAbonado);
+
+  const cortes: CorteInteres[] = [];
+  if (p.fecha_desembolso && p.monto_prestado > 0) {
+    cortes.push({ n: 0, fecha: p.fecha_desembolso, saldo: p.monto_prestado, interes: Math.round(tasa * p.monto_prestado) });
+    for (let n = 1; n < 600; n++) {
+      const fecha = sumarMeses(p.fecha_desembolso, n);
+      if (fecha > hasta) break;
+      const saldo = saldoAl(p, fecha);
+      if (saldo <= 0) break;
+      cortes.push({ n, fecha, saldo, interes: Math.round(tasa * saldo) });
+    }
+  }
+
+  let proximoCorte: string | null = null;
+  if (p.fecha_desembolso && saldoCapital > 0) {
+    for (let n = 1; n < 600; n++) {
+      const f = sumarMeses(p.fecha_desembolso, n);
+      if (f > hoy) {
+        proximoCorte = f;
+        break;
+      }
+    }
+  }
+
+  const debioPagar = cortes.reduce((t, c) => t + c.interes, 0);
+  const pagado = p.abonos.reduce((t, a) => t + a.intereses, 0);
   return {
     tasa,
     hasta,
-    meses,
-    interesMensual,
+    cortes,
+    interesMensual: Math.round(tasa * saldoCapital),
+    proximoCorte,
     debioPagar,
     pagado,
     diferencia: debioPagar - pagado,
     capitalAbonado,
-    saldoCapital: Math.max(0, p.monto_prestado - capitalAbonado),
+    saldoCapital,
   };
 }

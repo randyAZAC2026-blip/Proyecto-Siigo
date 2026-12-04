@@ -715,6 +715,17 @@ export interface NuevaTransaccion {
   periodo_id?: number | null;
   notas?: string;
   extracto_id?: number | null;
+  /** Abono o intereses: préstamo elegido a mano; si no, el más antiguo con saldo. */
+  prestamo_id?: number;
+}
+
+/** Préstamo activo de un socio (para elegir a cuál va un abono o intereses). */
+export interface PrestamoActivo {
+  id: number;
+  socio_id: number;
+  fecha_desembolso: string | null;
+  monto: number;
+  saldo: number;
 }
 
 export interface LineaDesglose {
@@ -727,6 +738,8 @@ export interface LineaDesglose {
   periodo_id?: number | null;
   /** Socio de la línea cuando el pago es de varios socios; si no, el del desglose. */
   socio_id?: number;
+  /** Abono o intereses: préstamo elegido a mano; si no, el más antiguo con saldo. */
+  prestamo_id?: number;
 }
 
 /** Pago del socio ya registrado que no está unido a ningún movimiento del banco. */
@@ -903,7 +916,7 @@ const apiHttp = {
   pagosDeCelda: (_socioId: number, _concepto: string, _periodoId: number): Promise<PagoCelda[]> => soloNube(),
   repartirPago: (_id: number, _lineas: LineaReparto[]): Promise<{ ok: true; transacciones: number[] }> => soloNube(),
   ahorrosBloqueados: (): Promise<AhorroBloqueado[]> => soloNube(),
-  sociosConPrestamoActivo: (_ids: number[]): Promise<number[]> => soloNube(),
+  prestamosActivos: (_ids: number[]): Promise<PrestamoActivo[]> => soloNube(),
   movimientosParaDuplicados: (): Promise<MovimientoBanco[]> => soloNube(),
   borrarDuplicadosBanco: (_ids: number[]): Promise<{ borrados: number[]; omitidos: { id: number; motivo: string }[] }> =>
     soloNube(),

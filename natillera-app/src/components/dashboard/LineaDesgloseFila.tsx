@@ -1,7 +1,8 @@
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import type { ActividadResumen, Periodo, Socio } from "@/lib/dashboard/api";
+import type { ActividadResumen, Periodo, PrestamoActivo, Socio } from "@/lib/dashboard/api";
+import { formatCOP, formatFechaCorta } from "@/lib/natillera/format";
 import { ActividadDeLinea, esConceptoConActividad } from "@/components/actividades/ActividadDeLinea";
 
 export interface LineaPago {
@@ -14,6 +15,8 @@ export interface LineaPago {
   periodoId?: string;
   /** Pago ya registrado sin banco que se une a este movimiento (no se crea otro). */
   transaccionId?: number;
+  /** Abono o intereses: préstamo elegido; vacío = automático (el más antiguo con saldo). */
+  prestamoId?: string;
 }
 
 /**
@@ -34,6 +37,7 @@ export function LineaDesgloseFila({
   periodoGeneral,
   mesLinea,
   quitarDeshabilitado,
+  prestamos,
   actividad,
   onCambio,
   onQuitar,
@@ -53,6 +57,8 @@ export function LineaDesgloseFila({
   /** Id del mes en que queda la línea (el suyo, el de su actividad o el general). */
   mesLinea: string;
   quitarDeshabilitado: boolean;
+  /** Préstamos activos del socio cuando tiene varios (abono o intereses). */
+  prestamos?: PrestamoActivo[];
   actividad?: { opciones: ActividadResumen[]; valor: string; mes?: string; onCambio: (id: string) => void };
   onCambio: (patch: Partial<LineaPago>) => void;
   onQuitar: () => void;
@@ -156,6 +162,28 @@ export function LineaDesgloseFila({
               </select>
             </span>
           )}
+        </div>
+      )}
+      {prestamos && (
+        <div className="ml-1 flex flex-wrap items-center gap-2 text-xs text-[var(--color-muted)]">
+          <label htmlFor={`prestamo-${linea.id}`}>¿A qué préstamo?</label>
+          <select
+            id={`prestamo-${linea.id}`}
+            aria-label="¿A qué préstamo?"
+            className={`h-7 min-w-[14rem] rounded-md border bg-[var(--color-surface)] px-2 text-xs text-[var(--color-text)] ${
+              linea.prestamoId ? "border-[var(--color-primary)]/60" : "border-[var(--color-border)]"
+            }`}
+            value={linea.prestamoId ?? ""}
+            onChange={(e) => onCambio({ prestamoId: e.target.value })}
+          >
+            <option value="">Automático (el más antiguo primero)</option>
+            {prestamos.map((p) => (
+              <option key={p.id} value={String(p.id)}>
+                #{p.id} · {p.fecha_desembolso ? formatFechaCorta(p.fecha_desembolso) : "sin fecha"} · {formatCOP(p.monto)} · saldo{" "}
+                {formatCOP(p.saldo)}
+              </option>
+            ))}
+          </select>
         </div>
       )}
       {actividad && esConceptoConActividad(linea.concepto) && (

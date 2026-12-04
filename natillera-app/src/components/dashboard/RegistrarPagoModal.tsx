@@ -239,13 +239,19 @@ export function RegistrarPagoModal({ open, onClose, onGuardado, preset, titulo }
         .map((l) => socioDe(l)),
     ),
   ].sort();
-  const conPrestamoActivo = useApi(
-    () => (USA_SUPABASE && idsPagoPrestamo.length > 0 ? api.sociosConPrestamoActivo(idsPagoPrestamo.map(Number)) : Promise.resolve(null)),
+  const prestamosQ = useApi(
+    () => (USA_SUPABASE && idsPagoPrestamo.length > 0 ? api.prestamosActivos(idsPagoPrestamo.map(Number)) : Promise.resolve(null)),
     [idsPagoPrestamo.join(",")],
   );
-  const sinPrestamo = conPrestamoActivo.data
-    ? idsPagoPrestamo.find((id) => !conPrestamoActivo.data!.includes(Number(id)))
+  const sinPrestamo = prestamosQ.data
+    ? idsPagoPrestamo.find((id) => !prestamosQ.data!.some((p) => p.socio_id === Number(id)))
     : undefined;
+  // Con varios préstamos activos se puede elegir a cuál va; si no, el más antiguo con saldo.
+  const prestamosDe = (l: Linea) => {
+    if (l.transaccionId != null || !esPagoPrestamo(l.concepto)) return undefined;
+    const lista = (prestamosQ.data ?? []).filter((p) => String(p.socio_id) === socioDe(l));
+    return lista.length > 1 ? lista : undefined;
+  };
   const lineaSinPrestamo = sinPrestamo ? lineas.find((l) => esPagoPrestamo(l.concepto) && socioDe(l) === sinPrestamo) : undefined;
 
   const motivoBloqueo = repetida
@@ -324,6 +330,7 @@ export function RegistrarPagoModal({ open, onClose, onGuardado, preset, titulo }
       transaccion_id: l.transaccionId,
       periodo_id: l.transaccionId == null ? (periodoDeLinea(l)?.id ?? null) : undefined,
       socio_id: Number(socioDe(l)),
+      prestamo_id: prestamosDe(l) && l.prestamoId ? Number(l.prestamoId) : undefined,
     }));
     if (preparadas.length === 0)
       return setError("Ingresa al menos un concepto con su valor");
@@ -568,6 +575,7 @@ export function RegistrarPagoModal({ open, onClose, onGuardado, preset, titulo }
                   periodoGeneral={periodoPorId(periodoId)?.nombre ?? null}
                   mesLinea={mesDe(l)}
                   quitarDeshabilitado={lineas.length === 1}
+                  prestamos={prestamosDe(l)}
                   actividad={
                     conActividades && l.transaccionId == null
                       ? {

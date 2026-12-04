@@ -25,6 +25,7 @@ import { useApi } from "@/lib/dashboard/useApi";
 import { InformeLayout } from "@/components/informes/InformeLayout";
 import { ValidacionMesSocio } from "@/components/estado/ValidacionMesSocio";
 import { InteresesPrestamosSocio } from "@/components/estado/InteresesPrestamosSocio";
+import { ModulosEstado, type ModuloEstado, type OpcionModulo } from "@/components/estado/ModulosEstado";
 import { calcularIntereses } from "@/lib/natillera/interesesPrestamo";
 import { COLUMNAS_VALIDACION, mesLargo } from "@/lib/natillera/validacion";
 
@@ -35,6 +36,7 @@ export function EstadoCuentaPage({ onVolver: _onVolver, socioFijo }: { onVolver?
   const [socioElegido, setSocioId] = useState<number | null>(null);
   const socioId = socioFijo ?? socioElegido;
   const [filtroConcepto, setFiltroConcepto] = useState<string>("");
+  const [modulo, setModulo] = useState<ModuloEstado>("movimientos");
 
   const detalle = useApi(
     () => (socioId ? api.socioById(socioId) : Promise.resolve(null as never)),
@@ -67,6 +69,20 @@ export function EstadoCuentaPage({ onVolver: _onVolver, socioFijo }: { onVolver?
     if (!filtroConcepto) return detalle.data.historial;
     return detalle.data.historial.filter((t) => t.concepto === filtroConcepto);
   }, [detalle.data, filtroConcepto]);
+
+  // Módulos (pestañas) de arriba: solo la administración ve préstamos y validación.
+  const moduloVisible: ModuloEstado = conValidacion ? modulo : "movimientos";
+  const prestamosConMonto = (prestamos.data ?? []).filter((p) => p.monto_prestado > 0);
+  const activos = prestamosConMonto.filter((p) => p.saldo > 0).length;
+  const opcionesModulo: OpcionModulo[] = [
+    { id: "movimientos", titulo: "Movimientos", detalle: detalle.data ? String(detalle.data.historial.length) : undefined },
+    {
+      id: "prestamos",
+      titulo: "Préstamos e intereses",
+      detalle: prestamosConMonto.length ? `${activos} activo${activos === 1 ? "" : "s"}` : undefined,
+    },
+    { id: "validacion", titulo: "Validación por mes" },
+  ];
 
   const s = detalle.data?.socio;
   const historial = detalle.data?.historial ?? [];
@@ -158,12 +174,12 @@ export function EstadoCuentaPage({ onVolver: _onVolver, socioFijo }: { onVolver?
                         { titulo: "Desembolso", tipo: "fecha" as const },
                         { titulo: "Monto", tipo: "moneda" as const },
                         { titulo: "Tasa %", tipo: "texto" as const, ancho: 8 },
-                        { titulo: "Corte", tipo: "fecha" as const },
-                        { titulo: "Meses", tipo: "texto" as const, ancho: 8 },
-                        { titulo: "Debió pagar", tipo: "moneda" as const },
-                        { titulo: "Pagó", tipo: "moneda" as const },
-                        { titulo: "Debe intereses", tipo: "moneda" as const },
+                        { titulo: "Abonos a capital", tipo: "moneda" as const },
                         { titulo: "Saldo capital", tipo: "moneda" as const },
+                        { titulo: "Intereses causados", tipo: "moneda" as const },
+                        { titulo: "Intereses pagados", tipo: "moneda" as const },
+                        { titulo: "Debe intereses", tipo: "moneda" as const },
+                        { titulo: "Próximo corte", tipo: "fecha" as const },
                       ],
                       filas: (prestamos.data ?? [])
                         .filter((p) => p.monto_prestado > 0)
@@ -174,12 +190,12 @@ export function EstadoCuentaPage({ onVolver: _onVolver, socioFijo }: { onVolver?
                             p.fecha_desembolso,
                             p.monto_prestado,
                             String(+(c.tasa * 100).toFixed(2)),
-                            c.hasta,
-                            String(c.meses),
+                            c.capitalAbonado,
+                            c.saldoCapital,
                             c.debioPagar,
                             c.pagado,
                             c.diferencia,
-                            c.saldoCapital,
+                            c.proximoCorte,
                           ];
                         }),
                     },
@@ -246,24 +262,36 @@ export function EstadoCuentaPage({ onVolver: _onVolver, socioFijo }: { onVolver?
           {detalle.data && (
             <>
               <SaldoResumen socio={detalle.data.socio} />
-              {conValidacion && validacion.data && socioId && (
+              {conValidacion && (
+                <ModulosEstado opciones={opcionesModulo} actual={moduloVisible} onChange={setModulo} />
+              )}
+              {moduloVisible === "validacion" && validacion.data && socioId && (
                 <ValidacionMesSocio socioId={socioId} datos={validacion.data} editable />
               )}
-              {conValidacion && (
-                <InteresesPrestamosSocio
-                  key={socioId}
-                  prestamos={prestamos.data ?? []}
-                  tasaPorDefecto={tasas.data?.socios ?? null}
-                />
+              {moduloVisible === "prestamos" &&
+                (prestamosConMonto.length > 0 ? (
+                  <InteresesPrestamosSocio
+                    key={socioId}
+                    prestamos={prestamos.data ?? []}
+                    tasaPorDefecto={tasas.data?.socios ?? null}
+                  />
+                ) : (
+                  <p className="rounded-[var(--radius-card)] border border-dashed border-[var(--color-border)] p-6 text-center text-sm text-[var(--color-muted)]">
+                    {prestamos.loading ? "Cargando préstamos…" : "Este socio no tiene préstamos."}
+                  </p>
+                ))}
+              {moduloVisible === "movimientos" && (
+                <>
+                  <ConceptoFiltros
+                    actual={filtroConcepto}
+                    onChange={setFiltroConcepto}
+                    total={detalle.data.historial.length}
+                    filtrado={historialFiltrado.length}
+                    socio={detalle.data.socio}
+                  />
+                  <HistorialTabla filas={historialFiltrado} conMarcas={!socioFijo} />
+                </>
               )}
-              <ConceptoFiltros
-                actual={filtroConcepto}
-                onChange={setFiltroConcepto}
-                total={detalle.data.historial.length}
-                filtrado={historialFiltrado.length}
-                socio={detalle.data.socio}
-              />
-              <HistorialTabla filas={historialFiltrado} conMarcas={!socioFijo} />
             </>
           )}
         </div>

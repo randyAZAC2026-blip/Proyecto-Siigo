@@ -13,6 +13,7 @@
 import { FunctionsHttpError } from "@supabase/supabase-js";
 import { supabase, requireSupabaseEnv } from "@/lib/supabase/client";
 import type {
+  PrestamoActivo,
   Resumen,
   Socio,
   ConceptoMatriz,
@@ -1119,6 +1120,7 @@ interface LineaConciliacion {
   periodo_id?: number | null;
   fecha_pago?: string;
   notas?: string;
+  prestamo_id?: number;
 }
 
 interface ResultadoConciliacion {
@@ -1222,14 +1224,28 @@ async function borrarDuplicadosBanco(ids: number[]) {
   return data as { borrados: number[]; omitidos: { id: number; motivo: string }[] };
 }
 
-/** De estos socios, cuáles tienen un préstamo activo (a su nombre). */
-async function sociosConPrestamoActivo(ids: number[]): Promise<number[]> {
+/** Préstamos activos de estos socios, del más antiguo al más nuevo. */
+async function prestamosActivos(ids: number[]): Promise<PrestamoActivo[]> {
   requireSupabaseEnv();
   if (ids.length === 0) return [];
-  const filas = await q<{ socio_id: number }[]>(
-    supabase.from("prestamos").select("socio_id").eq("estado", "activo").in("socio_id", ids),
+  const filas = await q<
+    { id: number; socio_id: number; fecha_desembolso: string | null; monto_prestado: number; saldo_pendiente: number }[]
+  >(
+    supabase
+      .from("prestamos")
+      .select("id, socio_id, fecha_desembolso, monto_prestado, saldo_pendiente")
+      .eq("estado", "activo")
+      .in("socio_id", ids)
+      .order("fecha_desembolso", { ascending: true })
+      .order("id", { ascending: true }),
   );
-  return [...new Set(filas.map((f) => f.socio_id))];
+  return filas.map((f) => ({
+    id: f.id,
+    socio_id: f.socio_id,
+    fecha_desembolso: f.fecha_desembolso,
+    monto: Number(f.monto_prestado),
+    saldo: Number(f.saldo_pendiente),
+  }));
 }
 
 /** Trae todas las filas de una consulta en páginas de 1000 (tope de la API). */
@@ -1533,6 +1549,7 @@ async function crearTransaccion(t: NuevaTransaccion) {
         periodo_id: t.periodo_id ?? null,
         fecha_pago: t.fecha_pago,
         notas: t.notas,
+        ...(t.prestamo_id != null ? { prestamo_id: t.prestamo_id } : {}),
       },
     ]);
     return r.creadas[0];
@@ -1546,8 +1563,13 @@ async function crearTransaccion(t: NuevaTransaccion) {
       p_fecha: t.fecha_pago ?? null,
       p_periodo_id: t.periodo_id ?? null,
       p_notas: t.notas ?? null,
+      // Solo si se eligió a mano: así sigue funcionando antes de correr supabase-prestamos-abonos.sql.
+      ...(t.prestamo_id != null ? { p_prestamo_id: t.prestamo_id } : {}),
     });
     if (error) {
+      if (t.prestamo_id != null && /natillera_pago_prestamo/.test(error.message) && /(find|exist)/i.test(error.message)) {
+        throw new Error("Falta correr en Supabase el archivo supabase-prestamos-abonos.sql para elegir el préstamo a mano.");
+      }
       if (/natillera_pago_prestamo/.test(error.message) && /(find|exist)/i.test(error.message)) {
         throw new Error("Falta correr en Supabase el archivo supabase-pago-prestamo-sin-banco.sql para registrar abonos e intereses sin banco.");
       }
@@ -1591,6 +1613,7 @@ async function crearDesglose(d: DesglosePago): Promise<ResultadoDesglose> {
               periodo_id: l.periodo_id ?? d.periodo_id ?? null,
               fecha_pago: d.fecha_pago,
               notas: l.notas ?? d.notas,
+              ...(l.prestamo_id != null ? { prestamo_id: l.prestamo_id } : {}),
             },
       ),
     );
@@ -1626,6 +1649,7 @@ async function crearDesglose(d: DesglosePago): Promise<ResultadoDesglose> {
       fecha_pago: d.fecha_pago,
       periodo_id: linea.periodo_id ?? d.periodo_id,
       notas: linea.notas ?? d.notas,
+      prestamo_id: linea.prestamo_id,
     });
     ids.push(res.id);
     creadas.push({ id: res.id, concepto: linea.concepto, valor: linea.valor, socio_id: socio, indice });
@@ -2082,7 +2106,7 @@ export const apiSupabase = {
   matrizConcepto,
   pagosDeCelda,
   repartirPago,
-  sociosConPrestamoActivo,
+  prestamosActivos,
   movimientosParaDuplicados,
   borrarDuplicadosBanco,
   ahorrosBloqueados,
