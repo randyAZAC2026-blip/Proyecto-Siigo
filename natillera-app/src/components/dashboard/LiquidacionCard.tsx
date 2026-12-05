@@ -11,7 +11,7 @@ import { formatCOP } from "@/lib/natillera/format";
 import type { Liquidacion } from "@/lib/dashboard/api";
 import { ReceiptText } from "lucide-react";
 import { BotonQuitarSocio } from "@/components/dashboard/RetiradosOcultos";
-import { rifaEnLiquidacion, resumenUtilidad } from "@/lib/natillera/rifaPolla";
+import { multasEnLiquidacion, rifaEnLiquidacion, resumenUtilidad } from "@/lib/natillera/rifaPolla";
 
 export function LiquidacionCard({
   filas,
@@ -28,14 +28,17 @@ export function LiquidacionCard({
       ahorro: acc.ahorro + f.ahorro,
       actividades: acc.actividades + f.actividades,
       rifa: acc.rifa + rifaEnLiquidacion(f).valor,
+      utilMultas: acc.utilMultas + (multasEnLiquidacion(f)?.valor ?? 0),
       intereses: acc.intereses + f.intereses_pagados,
       aportes: acc.aportes + f.total_aportes,
       prestamos: acc.prestamos + f.deducc_prestamo,
       multas: acc.multas + f.deducc_multas,
       neto: acc.neto + f.neto_a_recibir,
     }),
-    { ahorro: 0, actividades: 0, rifa: 0, intereses: 0, aportes: 0, prestamos: 0, multas: 0, neto: 0 },
+    { ahorro: 0, actividades: 0, rifa: 0, utilMultas: 0, intereses: 0, aportes: 0, prestamos: 0, multas: 0, neto: 0 },
   );
+  // Utilidad de multas pagadas: columna propia cuando ya existe en la base.
+  const conMultas = filas.some((f) => f.utilidad_multas != null);
 
   return (
     <Card className="rounded-[var(--radius-card)] border-[var(--color-border)] shadow-[var(--shadow-card)]">
@@ -51,7 +54,7 @@ export function LiquidacionCard({
           <TableHeader>
             <TableRow>
               <TableHead rowSpan={2}>Socio</TableHead>
-              <TableHead className="text-center border-l" colSpan={4}>
+              <TableHead className="text-center border-l" colSpan={conMultas ? 5 : 4}>
                 Aportes (+)
               </TableHead>
               <TableHead className="text-center border-l" colSpan={2}>
@@ -67,6 +70,7 @@ export function LiquidacionCard({
               <TableHead className="text-right text-[10px]">
                 {filas.some((f) => f.utilidad_rifa_polla != null) ? "Util. rifa" : "Rifa"}
               </TableHead>
+              {conMultas && <TableHead className="text-right text-[10px]">Util. multas</TableHead>}
               <TableHead className="text-right text-[10px]">Int. pag.</TableHead>
               <TableHead className="text-right text-[10px] border-l">Préstamo</TableHead>
               <TableHead className="text-right text-[10px]">Multas</TableHead>
@@ -104,6 +108,11 @@ export function LiquidacionCard({
                   <TableCell className="text-right tabular-nums text-xs" title={rifaEnLiquidacion(f).detalle}>
                     {formatCOP(rifaEnLiquidacion(f).valor)}
                   </TableCell>
+                  {conMultas && (
+                    <TableCell className="text-right tabular-nums text-xs">
+                      {formatCOP(multasEnLiquidacion(f)?.valor ?? 0)}
+                    </TableCell>
+                  )}
                   <TableCell className="text-right tabular-nums text-xs">
                     {formatCOP(f.intereses_pagados)}
                   </TableCell>
@@ -141,6 +150,11 @@ export function LiquidacionCard({
               <TableCell className="text-right tabular-nums font-semibold text-xs">
                 {formatCOP(totales.rifa)}
               </TableCell>
+              {conMultas && (
+                <TableCell className="text-right tabular-nums font-semibold text-xs">
+                  {formatCOP(totales.utilMultas)}
+                </TableCell>
+              )}
               <TableCell className="text-right tabular-nums font-semibold text-xs">
                 {formatCOP(totales.intereses)}
               </TableCell>

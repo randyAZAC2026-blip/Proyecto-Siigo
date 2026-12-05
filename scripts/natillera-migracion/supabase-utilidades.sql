@@ -1,5 +1,15 @@
 -- ============================================================
--- Natillera — Utilidad de la rifa polla en la liquidación
+-- Natillera — Utilidades en la liquidación: rifa polla y multas pagadas
+--
+-- (Reemplaza a supabase-utilidad-rifa-polla.sql, que ya no existe; se puede correr
+-- aunque ese ya se haya corrido.)
+--
+-- Multas: lo que los socios pagaron por multas (MULTA) es utilidad de la
+-- natillera y se reparte igual que la rifa polla, proporcional al ahorro:
+--   utilidad multas del socio = multas pagadas (de todos) × ahorro del socio
+--                                                          ÷ ahorro de todos
+-- Columnas nuevas al final: utilidad_multas, multas_pagadas_total.
+-- total_aportes y neto_a_recibir suman también la utilidad de multas.
 --
 -- Regla: lo recaudado en la rifa polla (RIFA_CHANCE), después de pagar los
 -- premios, es utilidad de la natillera y se reparte proporcional al ahorro:
@@ -38,7 +48,9 @@ WITH saldos AS (
                               WHERE b.premio_transaccion_id = t.id AND ac.tipo = 'rifa_polla')), 0)::numeric AS premios,
     COALESCE((SELECT sum(t.valor) FROM public.transacciones t
                 JOIN public.socios s ON s.id = t.socio_id
-               WHERE t.concepto = 'AHORRO' AND NOT t.bloqueado AND s.tipo = 'persona'), 0)::numeric AS ahorro_total
+               WHERE t.concepto = 'AHORRO' AND NOT t.bloqueado AND s.tipo = 'persona'), 0)::numeric AS ahorro_total,
+    COALESCE((SELECT sum(t.valor) FROM public.transacciones t
+               WHERE t.concepto = 'MULTA' AND NOT t.bloqueado), 0)::numeric AS multas_pagadas
 ), base AS (
   SELECT s.id,
          s.nombre,
@@ -63,7 +75,11 @@ WITH saldos AS (
               THEN round(greatest(p.recaudado - p.premios, 0) * b.ahorro / p.ahorro_total)
               ELSE 0 END AS utilidad_rifa_polla,
          p.recaudado AS rifa_polla_recaudado,
-         p.premios AS rifa_polla_premios
+         p.premios AS rifa_polla_premios,
+         CASE WHEN p.ahorro_total > 0
+              THEN round(p.multas_pagadas * b.ahorro / p.ahorro_total)
+              ELSE 0 END AS utilidad_multas,
+         p.multas_pagadas AS multas_pagadas_total
     FROM base b CROSS JOIN polla p
 )
 SELECT id,
@@ -73,27 +89,29 @@ SELECT id,
        actividades,
        rifa_chance,
        intereses_pagados,
-       ahorro + actividades + intereses_pagados + utilidad_rifa_polla AS total_aportes,
+       ahorro + actividades + intereses_pagados + utilidad_rifa_polla + utilidad_multas AS total_aportes,
        prestamo_propio + prestamo_referidos AS deducc_prestamo,
        deducc_multas,
        0 AS deducc_mora_intereses,
        0 AS deducc_mora_ahorro,
-       ahorro + actividades + intereses_pagados + utilidad_rifa_polla
+       ahorro + actividades + intereses_pagados + utilidad_rifa_polla + utilidad_multas
          - (prestamo_propio + prestamo_referidos) - deducc_multas AS neto_a_recibir,
        prestamo_referidos AS deducc_prestamo_referidos,
        utilidad_rifa_polla,
        participacion_ahorro,
        rifa_polla_recaudado,
-       rifa_polla_premios
+       rifa_polla_premios,
+       utilidad_multas,
+       multas_pagadas_total
   FROM con_utilidad;
 
 COMMIT;
 
 NOTIFY pgrst, 'reload schema';
 
--- Verificación: la utilidad repartida debe ser (casi) igual a recaudado − premios.
-SELECT max(rifa_polla_recaudado) AS recaudado,
-       max(rifa_polla_premios) AS premios,
-       max(rifa_polla_recaudado) - max(rifa_polla_premios) AS utilidad,
-       sum(utilidad_rifa_polla) AS repartido
+-- Verificación: lo repartido debe ser (casi) igual a cada utilidad (±pesos de redondeo).
+SELECT max(rifa_polla_recaudado) - max(rifa_polla_premios) AS utilidad_rifa,
+       sum(utilidad_rifa_polla) AS repartido_rifa,
+       max(multas_pagadas_total) AS utilidad_multas,
+       sum(utilidad_multas) AS repartido_multas
   FROM public.vw_liquidacion_anual;

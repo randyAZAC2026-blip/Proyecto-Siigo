@@ -8,7 +8,7 @@ import { LiquidacionCard } from "@/components/dashboard/LiquidacionCard";
 import { RetiradosOcultos } from "@/components/dashboard/RetiradosOcultos";
 import { QuitarSocioModal } from "@/components/dashboard/QuitarSocioModal";
 import { ReciboLiquidacionModal } from "@/components/estado/ReciboLiquidacionModal";
-import { rifaEnLiquidacion } from "@/lib/natillera/rifaPolla";
+import { multasEnLiquidacion, rifaEnLiquidacion } from "@/lib/natillera/rifaPolla";
 
 export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void }) {
   const { data, loading, error, reload } = useApi(() => api.liquidacion(), []);
@@ -34,11 +34,12 @@ export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void 
   );
   const neto = s((f) => f.neto_a_recibir);
   const enNegativo = filas.filter((f) => f.neto_a_recibir < 0).length;
+  const conMultas = filas.some((f) => f.utilidad_multas != null);
 
   return (
     <InformeLayout
       titulo="Liquidación"
-      descripcion="Si el ciclo se cerrara hoy: cada socio recibe su ahorro, actividades, intereses pagados y su parte de la utilidad de la rifa polla (según su ahorro), menos lo que debe (saldo de préstamo y multas)."
+      descripcion="Si el ciclo se cerrara hoy: cada socio recibe su ahorro, actividades, intereses pagados y su parte de las utilidades de la rifa polla y de las multas pagadas (según su ahorro), menos lo que debe (saldo de préstamo y multas)."
       Icon={Wallet}
       horizontal
       cargando={loading}
@@ -64,6 +65,7 @@ export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void 
             { titulo: "Ahorro", tipo: "moneda" },
             { titulo: "Actividades", tipo: "moneda" },
             { titulo: filas.some((f) => f.utilidad_rifa_polla != null) ? "Utilidad rifa polla" : "Rifa", tipo: "moneda" },
+            ...(conMultas ? [{ titulo: "Utilidad multas", tipo: "moneda" as const }] : []),
             { titulo: "Intereses pagados", tipo: "moneda" },
             { titulo: "Total aportes", tipo: "moneda" },
             { titulo: "Saldo préstamo", tipo: "moneda" },
@@ -75,6 +77,7 @@ export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void 
             f.ahorro,
             f.actividades,
             rifaEnLiquidacion(f).valor,
+            ...(conMultas ? [multasEnLiquidacion(f)?.valor ?? 0] : []),
             f.intereses_pagados,
             f.total_aportes,
             -f.deducc_prestamo,
@@ -86,6 +89,7 @@ export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void 
             s((f) => f.ahorro),
             s((f) => f.actividades),
             s((f) => rifaEnLiquidacion(f).valor),
+            ...(conMultas ? [s((f) => multasEnLiquidacion(f)?.valor ?? 0)] : []),
             s((f) => f.intereses_pagados),
             aportes,
             -s((f) => f.deducc_prestamo),

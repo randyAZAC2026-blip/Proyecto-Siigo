@@ -6,7 +6,7 @@ import { api } from "@/lib/dashboard/api";
 import { useApi } from "@/lib/dashboard/useApi";
 import { formatCOP, formatFechaCorta } from "@/lib/natillera/format";
 import { filasPorMes, prestamosRecibo, totalFilas, type FilaReciboMes } from "@/lib/natillera/reciboLiquidacion";
-import { rifaEnLiquidacion, resumenUtilidad } from "@/lib/natillera/rifaPolla";
+import { multasEnLiquidacion, rifaEnLiquidacion, resumenUtilidad } from "@/lib/natillera/rifaPolla";
 
 const th = "px-2 py-1.5 text-right text-[11px] font-medium text-[var(--color-muted)]";
 const thIzq = "px-2 py-1.5 text-left text-[11px] font-medium text-[var(--color-muted)]";
@@ -85,6 +85,7 @@ export function ReciboLiquidacionModal({ socioId, onClose }: { socioId: number |
   const neto = liq?.neto_a_recibir ?? aportes - deudaPrestamos - multas;
   // Rifa: con la regla de utilidad, su parte según el ahorro; si no, lo que pagó.
   const rifa = liq ? rifaEnLiquidacion(liq) : null;
+  const utilMultas = liq ? multasEnLiquidacion(liq) : null;
   const notaUtilidad = rifa?.esUtilidad && liquidacion ? resumenUtilidad(liquidacion) : null;
   const hoy = new Date().toISOString().slice(0, 10);
 
@@ -173,6 +174,7 @@ export function ReciboLiquidacionModal({ socioId, onClose }: { socioId: number |
                 <>
                   <Renglon etiqueta="Ahorro" valor={liq?.ahorro ?? tot.ahorro} signo="+" />
                   <Renglon etiqueta={rifa.etiqueta} valor={rifa.valor} signo="+" />
+                  {utilMultas && <Renglon etiqueta={utilMultas.etiqueta} valor={utilMultas.valor} signo="+" />}
                 </>
               ) : (
                 <Renglon etiqueta="Ahorro + rifa" valor={tot.ahorroRifa} signo="+" />
