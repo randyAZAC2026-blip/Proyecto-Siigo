@@ -8,6 +8,7 @@ import { formatCOP, formatFechaCorta } from "@/lib/natillera/format";
 import { mesLargo } from "@/lib/natillera/controlPagos";
 import { RepartirPagoForm } from "@/components/control/RepartirPagoForm";
 import { BloqueoAhorroSocio } from "@/components/control/BloqueoAhorroSocio";
+import { EliminarPagoPrestamoModal, type PagoPrestamoAEliminar } from "@/components/estado/EliminarPagoPrestamoModal";
 
 /**
  * Los pagos de una celda de Control de pagos (socio · concepto · mes). En
@@ -49,6 +50,9 @@ export function PagosCeldaModal({
   const [quitando, setQuitando] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  // Abonos e intereses de préstamo: se eliminan con su propia confirmación.
+  const [aEliminar, setAEliminar] = useState<PagoPrestamoAEliminar | null>(null);
+  const esPagoPrestamo = concepto === "ABONO_PRESTAMO" || concepto === "INTERESES_PRESTAMO";
 
   const total = (pagos.data ?? []).filter((p) => !p.bloqueado).reduce((t, p) => t + p.valor, 0);
   const totalBloqueado = (pagos.data ?? []).filter((p) => p.bloqueado).reduce((t, p) => t + p.valor, 0);
@@ -146,6 +150,25 @@ export function PagosCeldaModal({
                     </div>
                     {p.notas && <p className="mt-1 text-[11px] text-[var(--color-muted)]">{p.notas}</p>}
                   </div>
+                  {esPagoPrestamo && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="text-[var(--color-destructive)]"
+                      onClick={() =>
+                        setAEliminar({
+                          transaccion_id: p.id,
+                          fecha: p.fecha_pago,
+                          valor: p.valor,
+                          tipo: concepto === "ABONO_PRESTAMO" ? "abono" : "intereses",
+                          con_banco: unido > 0,
+                          socio: socio.nombre,
+                        })
+                      }
+                    >
+                      <Trash2 className="size-4" /> Eliminar
+                    </Button>
+                  )}
                   {editable && editando !== p.id && quitando !== p.id && (
                     <div className="flex flex-wrap gap-1">
                       {esAhorro && (
@@ -231,9 +254,12 @@ export function PagosCeldaModal({
         {!editable && (
           <p className="flex items-start gap-1.5 text-xs text-[var(--color-muted)]">
             <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
-            Los pagos de préstamos se corrigen desde Préstamos.
+            {esPagoPrestamo
+              ? "Si un abono o pago de intereses es falso, elimínalo: el saldo del préstamo se recalcula."
+              : "Los préstamos se corrigen desde Préstamos."}
           </p>
         )}
+        <EliminarPagoPrestamoModal pago={aEliminar} onClose={() => setAEliminar(null)} onHecho={alCambiar} />
         {error && <p className="text-sm text-[var(--color-destructive)]">{error}</p>}
 
         <DialogFooter>

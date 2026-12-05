@@ -274,6 +274,10 @@ export function EstadoCuentaPage({ onVolver: _onVolver, socioFijo }: { onVolver?
                     key={socioId}
                     prestamos={prestamos.data ?? []}
                     tasaPorDefecto={tasas.data?.socios ?? null}
+                    onCambio={() => {
+                      prestamos.reload();
+                      detalle.reload();
+                    }}
                   />
                 ) : (
                   <p className="rounded-[var(--radius-card)] border border-dashed border-[var(--color-border)] p-6 text-center text-sm text-[var(--color-muted)]">

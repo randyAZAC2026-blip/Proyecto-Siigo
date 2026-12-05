@@ -552,7 +552,26 @@ export interface PrestamoDetallado {
   estado: string;
   /** Salida del banco con que se entregó, si está conciliada. */
   banco: { fecha: string | null; descripcion: string | null; monto: number } | null;
-  abonos: { fecha: string | null; intereses: number; capital: number }[];
+  abonos: {
+    fecha: string | null;
+    intereses: number;
+    capital: number;
+    /** Pago (transacción) del que sale el abono; se usa para eliminarlo. */
+    transaccion_id?: number | null;
+    /** El pago está unido a un movimiento del banco. */
+    con_banco?: boolean;
+  }[];
+}
+
+/** Resultado de eliminar un abono o pago de intereses de préstamo. */
+export interface ResultadoEliminarPagoPrestamo {
+  ok: true;
+  eliminado: number;
+  concepto: string;
+  valor: number;
+  prestamos_antes: { id: number; saldo: number; estado: string }[];
+  prestamos_despues: { id: number; saldo: number; estado: string }[];
+  extractos: number[];
 }
 
 /** Un pago unido a un movimiento del banco (lo que muestra su desglose). */
@@ -915,6 +934,7 @@ const apiHttp = {
   matrizConcepto: (_concepto: ConceptoMatriz): Promise<Matriz> => soloNube(),
   pagosDeCelda: (_socioId: number, _concepto: string, _periodoId: number): Promise<PagoCelda[]> => soloNube(),
   repartirPago: (_id: number, _lineas: LineaReparto[]): Promise<{ ok: true; transacciones: number[] }> => soloNube(),
+  eliminarPagoPrestamo: (_transaccionId: number, _motivo?: string): Promise<ResultadoEliminarPagoPrestamo> => soloNube(),
   ahorrosBloqueados: (): Promise<AhorroBloqueado[]> => soloNube(),
   prestamosActivos: (_ids: number[]): Promise<PrestamoActivo[]> => soloNube(),
   movimientosParaDuplicados: (): Promise<MovimientoBanco[]> => soloNube(),

@@ -1,10 +1,11 @@
 import { Fragment, useState } from "react";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronRight, Landmark, Trash2 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { PrestamoDetallado } from "@/lib/dashboard/api";
 import { formatCOP, formatFechaCorta } from "@/lib/natillera/format";
 import { calcularIntereses, type CalculoIntereses } from "@/lib/natillera/interesesPrestamo";
+import { EliminarPagoPrestamoModal, type PagoPrestamoAEliminar } from "@/components/estado/EliminarPagoPrestamoModal";
 
 type Ajuste = { tasa?: string; hasta?: string };
 
@@ -22,7 +23,16 @@ function Diferencia({ valor }: { valor: number }) {
 }
 
 /** Detalle de un préstamo: cortes de interés y abonos. */
-function DetallePrestamo({ p, calc }: { p: PrestamoDetallado; calc: CalculoIntereses }) {
+function DetallePrestamo({
+  p,
+  calc,
+  onEliminar,
+}: {
+  p: PrestamoDetallado;
+  calc: CalculoIntereses;
+  /** Si se pasa, cada pago tiene un botón para eliminarlo (abonos falsos). */
+  onEliminar?: (pago: PagoPrestamoAEliminar) => void;
+}) {
   const abonos = [...p.abonos].sort((a, b) => (a.fecha ?? "").localeCompare(b.fecha ?? ""));
   return (
     <div className="grid gap-4 bg-[var(--color-background)] p-3 md:grid-cols-2">
@@ -66,14 +76,45 @@ function DetallePrestamo({ p, calc }: { p: PrestamoDetallado; calc: CalculoInter
                 <th className="py-1 text-left font-normal">Fecha</th>
                 <th className="py-1 text-right font-normal">Abono capital</th>
                 <th className="py-1 text-right font-normal">Intereses</th>
+                {onEliminar && <th className="w-7" />}
               </tr>
             </thead>
             <tbody>
               {abonos.map((a, i) => (
                 <tr key={i} className="border-t border-[var(--color-border)]">
-                  <td className="py-1">{a.fecha ? formatFechaCorta(a.fecha) : "sin fecha"}</td>
+                  <td className="py-1">
+                    {a.fecha ? formatFechaCorta(a.fecha) : "sin fecha"}
+                    {a.con_banco && (
+                      <Landmark aria-label="Unido al banco" className="ml-1 inline size-3 text-[var(--color-muted)]" />
+                    )}
+                  </td>
                   <td className="py-1 text-right">{a.capital > 0 ? formatCOP(a.capital) : "—"}</td>
                   <td className="py-1 text-right">{a.intereses > 0 ? formatCOP(a.intereses) : "—"}</td>
+                  {onEliminar && (
+                    <td className="py-0.5 text-right">
+                      {a.transaccion_id != null && (
+                        <button
+                          type="button"
+                          title="Eliminar este pago (falso o mal registrado)"
+                          aria-label={`Eliminar pago del ${a.fecha ?? "sin fecha"}`}
+                          onClick={() =>
+                            onEliminar({
+                              transaccion_id: a.transaccion_id!,
+                              prestamo_id: p.prestamo_id,
+                              fecha: a.fecha,
+                              valor: a.capital + a.intereses,
+                              tipo: a.capital > 0 ? "abono" : "intereses",
+                              con_banco: !!a.con_banco,
+                              socio: p.socio,
+                            })
+                          }
+                          className="rounded p-1 text-[var(--color-muted)] hover:bg-[var(--color-destructive)]/10 hover:text-[var(--color-destructive)]"
+                        >
+                          <Trash2 className="size-3.5" />
+                        </button>
+                      )}
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -93,12 +134,16 @@ function DetallePrestamo({ p, calc }: { p: PrestamoDetallado; calc: CalculoInter
 export function InteresesPrestamosSocio({
   prestamos,
   tasaPorDefecto,
+  onCambio,
 }: {
   prestamos: PrestamoDetallado[];
   tasaPorDefecto: number | null;
+  /** Si se pasa, se pueden eliminar pagos del préstamo; se llama al terminar para recargar. */
+  onCambio?: () => void;
 }) {
   const [ajustes, setAjustes] = useState<Record<number, Ajuste>>({});
   const [abierto, setAbierto] = useState<number | null>(null);
+  const [aEliminar, setAEliminar] = useState<PagoPrestamoAEliminar | null>(null);
   const lista = prestamos.filter((p) => p.monto_prestado > 0);
   if (lista.length === 0) return null;
 
@@ -200,7 +245,7 @@ export function InteresesPrestamosSocio({
                   {esAbierto && (
                     <TableRow className="hover:bg-transparent">
                       <TableCell colSpan={9} className="p-0">
-                        <DetallePrestamo p={p} calc={calc} />
+                        <DetallePrestamo p={p} calc={calc} onEliminar={onCambio ? setAEliminar : undefined} />
                       </TableCell>
                     </TableRow>
                   )}
@@ -227,6 +272,9 @@ export function InteresesPrestamosSocio({
           </span>
           <span className="font-semibold tabular-nums">Total que debe: {formatCOP(totalSaldo + interesesPendientes)}</span>
         </div>
+        {onCambio && (
+          <EliminarPagoPrestamoModal pago={aEliminar} onClose={() => setAEliminar(null)} onHecho={onCambio} />
+        )}
       </CardContent>
     </Card>
   );

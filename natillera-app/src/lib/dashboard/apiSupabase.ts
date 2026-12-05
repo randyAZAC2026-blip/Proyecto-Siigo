@@ -14,6 +14,7 @@ import { FunctionsHttpError } from "@supabase/supabase-js";
 import { supabase, requireSupabaseEnv } from "@/lib/supabase/client";
 import type {
   PrestamoActivo,
+  ResultadoEliminarPagoPrestamo,
   Resumen,
   Socio,
   ConceptoMatriz,
@@ -561,6 +562,22 @@ async function pagosDeCelda(socioId: number, concepto: string, periodoId: number
     boletas: (f.actividad_boletas ?? []).length,
     bloqueado: f.bloqueado === true,
   }));
+}
+
+/** Elimina un abono o pago de intereses (natillera_eliminar_pago_prestamo). */
+async function eliminarPagoPrestamo(transaccionId: number, motivo?: string): Promise<ResultadoEliminarPagoPrestamo> {
+  requireSupabaseEnv();
+  const { data, error } = await supabase.rpc("natillera_eliminar_pago_prestamo", {
+    p_transaccion_id: transaccionId,
+    p_motivo: motivo?.trim() ? motivo.trim() : null,
+  });
+  if (error) {
+    if (/natillera_eliminar_pago_prestamo/.test(error.message) && /(find|exist)/i.test(error.message)) {
+      throw new Error("Falta correr en Supabase el archivo supabase-eliminar-pago-prestamo.sql para eliminar abonos.");
+    }
+    throw new Error(error.message);
+  }
+  return data as ResultadoEliminarPagoPrestamo;
 }
 
 /**
@@ -1317,13 +1334,19 @@ async function detalladoPrestamos(socioId?: number | null): Promise<PrestamoDeta
   const ids = prestamos.map((p) => p.id);
   const txIds = prestamos.map((p) => p.transaccion_id).filter((id): id is number => id != null);
 
-  type FilaAbono = { prestamo_id: number; fecha_abono: string | null; intereses_pagados: number | null; capital_pagado: number | null };
+  type FilaAbono = {
+    prestamo_id: number;
+    fecha_abono: string | null;
+    intereses_pagados: number | null;
+    capital_pagado: number | null;
+    transaccion_id: number | null;
+  };
   type FilaBanco = { transaccion_id: number; movimientos_banco: { fecha: string | null; descripcion: string | null; monto: number } | null };
   const [abonos, bancos] = await Promise.all([
     todasLasFilas<FilaAbono>((desde, hasta) =>
       supabase
         .from("abonos_prestamos")
-        .select("prestamo_id, fecha_abono, intereses_pagados, capital_pagado")
+        .select("prestamo_id, fecha_abono, intereses_pagados, capital_pagado, transaccion_id")
         .in("prestamo_id", ids)
         .order("fecha_abono")
         .order("id")
@@ -1343,8 +1366,25 @@ async function detalladoPrestamos(socioId?: number | null): Promise<PrestamoDeta
   const abonosDe = new Map<number, PrestamoDetallado["abonos"]>();
   for (const a of abonos) {
     const lista = abonosDe.get(a.prestamo_id) ?? [];
-    lista.push({ fecha: a.fecha_abono, intereses: a.intereses_pagados ?? 0, capital: a.capital_pagado ?? 0 });
+    lista.push({
+      fecha: a.fecha_abono,
+      intereses: a.intereses_pagados ?? 0,
+      capital: a.capital_pagado ?? 0,
+      transaccion_id: a.transaccion_id,
+    });
     abonosDe.set(a.prestamo_id, lista);
+  }
+  // Qué pagos de abono están unidos al banco (al eliminarlos, el movimiento vuelve a pendiente).
+  const txAbonos = [...new Set(abonos.map((a) => a.transaccion_id).filter((id): id is number => id != null))];
+  const conBanco = new Set<number>();
+  for (let i = 0; i < txAbonos.length; i += 200) {
+    const filas = await q<{ transaccion_id: number }[]>(
+      supabase.from("conciliaciones").select("transaccion_id").in("transaccion_id", txAbonos.slice(i, i + 200)),
+    );
+    for (const f of filas) conBanco.add(f.transaccion_id);
+  }
+  for (const lista of abonosDe.values()) {
+    for (const a of lista) a.con_banco = a.transaccion_id != null && conBanco.has(a.transaccion_id);
   }
   const bancoDe = new Map(bancos.filter((b) => b.movimientos_banco).map((b) => [b.transaccion_id, b.movimientos_banco!]));
 
@@ -2125,6 +2165,7 @@ export const apiSupabase = {
   matrizConcepto,
   pagosDeCelda,
   repartirPago,
+  eliminarPagoPrestamo,
   prestamosActivos,
   movimientosParaDuplicados,
   borrarDuplicadosBanco,
