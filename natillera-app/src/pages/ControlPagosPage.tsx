@@ -53,12 +53,12 @@ const PESTANAS: Record<
     etiqueta: "Préstamos / Intereses",
     titulo: "Préstamos, abonos e intereses",
     descripcion:
-      "Cada mes: préstamo entregado (P), abono a capital (Ab), intereses pagados (I) e intereses pendientes de pago (IP, se descuentan en la liquidación). Clic en una celda vacía de P para un préstamo en efectivo, de Ab o I para un pago, o de IP para registrar un interés que quedó debiendo.",
+      "Cada mes: préstamo entregado (P), abono a capital (Ab), intereses pagados (Int.) e intereses que quedó debiendo (Debe, se descuentan en la liquidación). Clic en una celda de Debe para registrar un interés que no pagó.",
     columnas: [
       { concepto: "PRESTAMO", letra: "P", nombre: "Préstamo", tono: ROJO, registrable: true, editable: false },
       { concepto: "ABONO_PRESTAMO", letra: "Ab", nombre: "Abono capital", tono: AZUL, registrable: true, editable: false },
-      { concepto: "INTERESES_PRESTAMO", letra: "I", nombre: "Intereses", tono: VERDE, registrable: true, editable: false },
-      { concepto: "INTERES_PENDIENTE", letra: "IP", nombre: "Interés pendiente", tono: NARANJA, registrable: true, editable: false },
+      { concepto: "INTERESES_PRESTAMO", letra: "Int.", nombre: "Intereses pagados", tono: VERDE, registrable: true, editable: false },
+      { concepto: "INTERES_PENDIENTE", letra: "Debe", nombre: "Intereses que debe (no pagó)", tono: NARANJA, registrable: true, editable: false },
     ],
     totalCombinado: false,
   },
@@ -355,6 +355,19 @@ export function ControlPagosPage({ onVolver: _onVolver }: { onVolver?: () => voi
           }}
           preset={preset}
           titulo="Registrar pago"
+          accionAlterna={
+            // Desde la columna de intereses pagados: si no pagó, va a "Debe".
+            preset.concepto === "INTERESES_PRESTAMO" && preset.socio_id != null && preset.periodo_id != null
+              ? {
+                  etiqueta: "¿No pagó los intereses? Registrarlos como deuda (se descuentan en la liquidación) →",
+                  onClick: () => {
+                    const mes = (periodos.data ?? []).find((x) => x.id === preset.periodo_id)?.nombre;
+                    setPreset(null);
+                    if (mes) setInteresPend({ socioId: Number(preset.socio_id), mes });
+                  },
+                }
+              : undefined
+          }
         />
       )}
     </InformeLayout>

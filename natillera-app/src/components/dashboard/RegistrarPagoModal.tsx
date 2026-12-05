@@ -63,11 +63,13 @@ interface Props {
   onGuardado?: () => void;
   preset: PagoPreset;
   titulo?: string;
+  /** Botón arriba para otra acción (p. ej. "No lo pagó: registrarlo como pendiente"). */
+  accionAlterna?: { etiqueta: string; onClick: () => void };
 }
 
 let idSeq = 1;
 
-export function RegistrarPagoModal({ open, onClose, onGuardado, preset, titulo }: Props) {
+export function RegistrarPagoModal({ open, onClose, onGuardado, preset, titulo, accionAlterna }: Props) {
   const socios = useApi(() => api.socios(), []);
   const periodos = useApi(() => api.periodos(), []);
 
@@ -389,6 +391,15 @@ export function RegistrarPagoModal({ open, onClose, onGuardado, preset, titulo }
             </DialogDescription>
           )}
         </DialogHeader>
+        {accionAlterna && (
+          <button
+            type="button"
+            onClick={accionAlterna.onClick}
+            className="w-full rounded-md border border-[var(--color-warning)]/60 bg-[var(--color-warning)]/10 px-3 py-2 text-left text-sm font-medium text-[#7a4a10] hover:bg-[var(--color-warning)]/20"
+          >
+            {accionAlterna.etiqueta}
+          </button>
+        )}
 
         {desdeExtracto && esEgreso && USA_SUPABASE && <ModoSalida modo={modo} onModo={setModo} />}
 
