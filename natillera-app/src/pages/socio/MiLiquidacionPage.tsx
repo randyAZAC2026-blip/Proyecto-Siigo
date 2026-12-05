@@ -1,4 +1,5 @@
 import { AlertCircle, Printer } from "lucide-react";
+import { rifaEnLiquidacion } from "@/lib/natillera/rifaPolla";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -56,7 +57,7 @@ export function MiLiquidacionPage({ socioId }: { socioId: number }) {
             <div className="divide-y divide-[var(--color-border)]">
               <Linea label="Ahorro" valor={l.ahorro} signo="+" />
               <Linea label="Actividades" valor={l.actividades} signo="+" />
-              <Linea label="Rifa / chance" valor={l.rifa_chance} signo="+" />
+              <Linea label={rifaEnLiquidacion(l).etiqueta} valor={rifaEnLiquidacion(l).valor} signo="+" />
               <Linea label="Intereses pagados" valor={l.intereses_pagados} signo="+" />
               <div className="flex items-center justify-between gap-3 py-2 text-sm font-semibold">
                 <span>Total aportado</span>

@@ -11,6 +11,7 @@ import { formatCOP } from "@/lib/natillera/format";
 import type { Liquidacion } from "@/lib/dashboard/api";
 import { ReceiptText } from "lucide-react";
 import { BotonQuitarSocio } from "@/components/dashboard/RetiradosOcultos";
+import { rifaEnLiquidacion, resumenUtilidad } from "@/lib/natillera/rifaPolla";
 
 export function LiquidacionCard({
   filas,
@@ -26,7 +27,7 @@ export function LiquidacionCard({
     (acc, f) => ({
       ahorro: acc.ahorro + f.ahorro,
       actividades: acc.actividades + f.actividades,
-      rifa: acc.rifa + f.rifa_chance,
+      rifa: acc.rifa + rifaEnLiquidacion(f).valor,
       intereses: acc.intereses + f.intereses_pagados,
       aportes: acc.aportes + f.total_aportes,
       prestamos: acc.prestamos + f.deducc_prestamo,
@@ -42,6 +43,7 @@ export function LiquidacionCard({
         <CardTitle className="text-base">Detalle por socio</CardTitle>
         <CardDescription>
           Aportes (+) menos deducciones (−). Neto en rojo: el socio queda debiendo a la natillera. * El préstamo incluye lo que deben los referidos que el socio recomendó.
+          {resumenUtilidad(filas) && <span className="mt-1 block">{resumenUtilidad(filas)}</span>}
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -62,7 +64,9 @@ export function LiquidacionCard({
             <TableRow>
               <TableHead className="text-right text-[10px] border-l">Ahorro</TableHead>
               <TableHead className="text-right text-[10px]">Activid.</TableHead>
-              <TableHead className="text-right text-[10px]">Rifa</TableHead>
+              <TableHead className="text-right text-[10px]">
+                {filas.some((f) => f.utilidad_rifa_polla != null) ? "Util. rifa" : "Rifa"}
+              </TableHead>
               <TableHead className="text-right text-[10px]">Int. pag.</TableHead>
               <TableHead className="text-right text-[10px] border-l">Préstamo</TableHead>
               <TableHead className="text-right text-[10px]">Multas</TableHead>
@@ -97,8 +101,8 @@ export function LiquidacionCard({
                   <TableCell className="text-right tabular-nums text-xs">
                     {formatCOP(f.actividades)}
                   </TableCell>
-                  <TableCell className="text-right tabular-nums text-xs">
-                    {formatCOP(f.rifa_chance)}
+                  <TableCell className="text-right tabular-nums text-xs" title={rifaEnLiquidacion(f).detalle}>
+                    {formatCOP(rifaEnLiquidacion(f).valor)}
                   </TableCell>
                   <TableCell className="text-right tabular-nums text-xs">
                     {formatCOP(f.intereses_pagados)}

@@ -6,6 +6,7 @@ import { api } from "@/lib/dashboard/api";
 import { useApi } from "@/lib/dashboard/useApi";
 import { formatCOP, formatFechaCorta } from "@/lib/natillera/format";
 import { filasPorMes, prestamosRecibo, totalFilas, type FilaReciboMes } from "@/lib/natillera/reciboLiquidacion";
+import { rifaEnLiquidacion, resumenUtilidad } from "@/lib/natillera/rifaPolla";
 
 const th = "px-2 py-1.5 text-right text-[11px] font-medium text-[var(--color-muted)]";
 const thIzq = "px-2 py-1.5 text-left text-[11px] font-medium text-[var(--color-muted)]";
@@ -82,6 +83,9 @@ export function ReciboLiquidacionModal({ socioId, onClose }: { socioId: number |
   const deReferidos = liq?.deducc_prestamo_referidos ?? 0;
   const multas = liq?.deducc_multas ?? 0;
   const neto = liq?.neto_a_recibir ?? aportes - deudaPrestamos - multas;
+  // Rifa: con la regla de utilidad, su parte según el ahorro; si no, lo que pagó.
+  const rifa = liq ? rifaEnLiquidacion(liq) : null;
+  const notaUtilidad = rifa?.esUtilidad && liquidacion ? resumenUtilidad(liquidacion) : null;
   const hoy = new Date().toISOString().slice(0, 10);
 
   return (
@@ -165,7 +169,14 @@ export function ReciboLiquidacionModal({ socioId, onClose }: { socioId: number |
 
             <section className="ml-auto max-w-sm rounded-[var(--radius-card)] border border-[var(--color-border)] p-3">
               <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-[var(--color-muted)]">Liquidación</h3>
-              <Renglon etiqueta="Ahorro + rifa" valor={tot.ahorroRifa} signo="+" />
+              {rifa?.esUtilidad ? (
+                <>
+                  <Renglon etiqueta="Ahorro" valor={liq?.ahorro ?? tot.ahorro} signo="+" />
+                  <Renglon etiqueta={rifa.etiqueta} valor={rifa.valor} signo="+" />
+                </>
+              ) : (
+                <Renglon etiqueta="Ahorro + rifa" valor={tot.ahorroRifa} signo="+" />
+              )}
               <Renglon etiqueta="Actividades" valor={tot.actividades} signo="+" />
               <Renglon etiqueta="Intereses pagados" valor={tot.intereses} signo="+" />
               <Renglon etiqueta="Total aportes" valor={aportes} fuerte />
@@ -191,6 +202,7 @@ export function ReciboLiquidacionModal({ socioId, onClose }: { socioId: number |
             </div>
             <p className="text-[10px] text-[var(--color-muted)]">
               Si la natillera se liquidara hoy. El ahorro bloqueado no suma. Los intereses pendientes de préstamos no se descuentan aquí.
+              {notaUtilidad && ` ${notaUtilidad} La rifa que pagó (${formatCOP(tot.rifa)}) no se devuelve: entra a la utilidad.`}
             </p>
 
             <div className="flex justify-end gap-2" data-print="hide">

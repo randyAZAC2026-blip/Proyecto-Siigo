@@ -8,6 +8,7 @@ import { LiquidacionCard } from "@/components/dashboard/LiquidacionCard";
 import { RetiradosOcultos } from "@/components/dashboard/RetiradosOcultos";
 import { QuitarSocioModal } from "@/components/dashboard/QuitarSocioModal";
 import { ReciboLiquidacionModal } from "@/components/estado/ReciboLiquidacionModal";
+import { rifaEnLiquidacion } from "@/lib/natillera/rifaPolla";
 
 export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void }) {
   const { data, loading, error, reload } = useApi(() => api.liquidacion(), []);
@@ -37,7 +38,7 @@ export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void 
   return (
     <InformeLayout
       titulo="Liquidación"
-      descripcion="Si el ciclo se cerrara hoy: cada socio recibe lo que aportó (ahorro, actividades, rifa e intereses pagados) menos lo que debe (saldo de préstamo y multas)."
+      descripcion="Si el ciclo se cerrara hoy: cada socio recibe su ahorro, actividades, intereses pagados y su parte de la utilidad de la rifa polla (según su ahorro), menos lo que debe (saldo de préstamo y multas)."
       Icon={Wallet}
       horizontal
       cargando={loading}
@@ -62,7 +63,7 @@ export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void 
             { titulo: "Socio", tipo: "texto", ancho: 30 },
             { titulo: "Ahorro", tipo: "moneda" },
             { titulo: "Actividades", tipo: "moneda" },
-            { titulo: "Rifa", tipo: "moneda" },
+            { titulo: filas.some((f) => f.utilidad_rifa_polla != null) ? "Utilidad rifa polla" : "Rifa", tipo: "moneda" },
             { titulo: "Intereses pagados", tipo: "moneda" },
             { titulo: "Total aportes", tipo: "moneda" },
             { titulo: "Saldo préstamo", tipo: "moneda" },
@@ -73,7 +74,7 @@ export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void 
             f.nombre,
             f.ahorro,
             f.actividades,
-            f.rifa_chance,
+            rifaEnLiquidacion(f).valor,
             f.intereses_pagados,
             f.total_aportes,
             -f.deducc_prestamo,
@@ -84,7 +85,7 @@ export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void 
             "TOTAL",
             s((f) => f.ahorro),
             s((f) => f.actividades),
-            s((f) => f.rifa_chance),
+            s((f) => rifaEnLiquidacion(f).valor),
             s((f) => f.intereses_pagados),
             aportes,
             -s((f) => f.deducc_prestamo),

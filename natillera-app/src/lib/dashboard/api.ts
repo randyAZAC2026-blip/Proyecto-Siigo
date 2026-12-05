@@ -195,6 +195,16 @@ export interface Liquidacion {
   neto_a_recibir: number;
   /** Parte de deducc_prestamo que viene de préstamos de sus referidos. */
   deducc_prestamo_referidos?: number;
+  /**
+   * Utilidad de la rifa polla que le toca (recaudado − premios, proporcional al
+   * ahorro). Existe desde supabase-utilidad-rifa-polla.sql; con ella la rifa que
+   * pagó el socio (rifa_chance) ya no suma en total_aportes.
+   */
+  utilidad_rifa_polla?: number;
+  /** Ahorro del socio ÷ ahorro de todos (0..1). */
+  participacion_ahorro?: number;
+  rifa_polla_recaudado?: number;
+  rifa_polla_premios?: number;
 }
 
 export interface MoraDetalle {
