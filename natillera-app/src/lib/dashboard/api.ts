@@ -216,6 +216,20 @@ export interface Liquidacion {
   deducc_gastos_bancarios?: number;
   gastos_bancarios_total?: number;
   socios_activos?: number;
+  /** Actividades que el socio quedó debiendo (Control de pagos → Actividades → Debe). Desde supabase-deuda-actividades.sql. */
+  deducc_actividades_pendientes?: number;
+}
+
+/** Lo que un socio quedó debiendo de actividades en un mes (tabla cargos_actividades). */
+export interface CargoActividad {
+  id: number;
+  socio_id: number;
+  periodo_id: number | null;
+  valor: number;
+  descripcion: string | null;
+  fecha_cargo: string | null;
+  fecha_pago: string | null;
+  estado: "pendiente" | "pagada" | "anulada";
 }
 
 /** Interés que un socio quedó debiendo en un mes (Control de pagos → IP). */
@@ -980,6 +994,12 @@ const apiHttp = {
   }): Promise<{ id: number }> => soloNube(),
   marcarInteresPendiente: (_id: number, _estado: "pendiente" | "pagado"): Promise<{ ok: true }> => soloNube(),
   borrarInteresPendiente: (_id: number): Promise<{ ok: true }> => soloNube(),
+  matrizDeudaActividades: (): Promise<Matriz> => soloNube(),
+  cargosActividadDeCelda: (_socioId: number, _periodoId: number): Promise<CargoActividad[]> => soloNube(),
+  crearCargoActividad: (_d: { socio_id: number; periodo_id: number; valor: number; descripcion?: string }): Promise<{ id: number }> =>
+    soloNube(),
+  marcarCargoActividad: (_id: number, _estado: "pendiente" | "pagada"): Promise<{ ok: true }> => soloNube(),
+  borrarCargoActividad: (_id: number): Promise<{ ok: true }> => soloNube(),
   ahorrosBloqueados: (): Promise<AhorroBloqueado[]> => soloNube(),
   prestamosActivos: (_ids: number[]): Promise<PrestamoActivo[]> => soloNube(),
   movimientosParaDuplicados: (): Promise<MovimientoBanco[]> => soloNube(),

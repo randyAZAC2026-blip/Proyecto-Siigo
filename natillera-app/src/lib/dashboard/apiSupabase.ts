@@ -13,6 +13,7 @@
 import { FunctionsHttpError } from "@supabase/supabase-js";
 import { supabase, requireSupabaseEnv } from "@/lib/supabase/client";
 import type {
+  CargoActividad,
   InteresPendiente,
   PrestamoActivo,
   ResultadoEliminarPagoPrestamo,
@@ -651,6 +652,81 @@ async function borrarInteresPendiente(id: number) {
   requireSupabaseEnv();
   const { error } = await supabase.from("intereses_pendientes").delete().eq("id", id);
   if (error) throw new Error(faltaTablaIP(error.message) ? FALTA_IP : error.message);
+  return { ok: true as const };
+}
+
+// -------------------- deuda de actividades (cargos_actividades) --------------------
+
+/** Lo que cada socio debe de actividades por mes (cargos pendientes). */
+async function matrizDeudaActividades(): Promise<Matriz> {
+  requireSupabaseEnv();
+  type Fila = { socio_id: number; periodo_id: number | null; valor: number; socios: { nombre: string; tipo: string } | null };
+  const [ps, res] = await Promise.all([
+    q<{ id: number; nombre: string; orden: number }[]>(supabase.from("periodos").select("id, nombre, orden").order("orden")),
+    supabase.from("cargos_actividades").select("socio_id, periodo_id, valor, socios(nombre, tipo)").eq("estado", "pendiente"),
+  ]);
+  if (res.error) throw new Error(res.error.message);
+  // PostgREST tipa el embebido como arreglo; aquí es uno a uno.
+  const filas = (res.data ?? []) as unknown as Fila[];
+  const periodo = new Map(ps.map((p) => [p.id, p]));
+  const suma = new Map<string, { socio_id: number; nombre: string; periodo: string; orden_periodo: number; valor: number }>();
+  for (const t of filas) {
+    const p = t.periodo_id != null ? periodo.get(t.periodo_id) : undefined;
+    if (!p || t.socios?.tipo !== "persona") continue;
+    const k = `${t.socio_id}|${p.id}`;
+    const f = suma.get(k) ?? { socio_id: t.socio_id, nombre: t.socios.nombre, periodo: p.nombre, orden_periodo: p.orden, valor: 0 };
+    f.valor += Number(t.valor);
+    suma.set(k, f);
+  }
+  const m = armarMatriz([...suma.values()]);
+  return { ...m, meses: ps.map((p) => ({ nombre: p.nombre, orden: p.orden })) };
+}
+
+async function cargosActividadDeCelda(socioId: number, periodoId: number): Promise<CargoActividad[]> {
+  requireSupabaseEnv();
+  const filas = await q<CargoActividad[]>(
+    supabase
+      .from("cargos_actividades")
+      .select("id, socio_id, periodo_id, valor, descripcion, fecha_cargo, fecha_pago, estado")
+      .eq("socio_id", socioId)
+      .eq("periodo_id", periodoId)
+      .neq("estado", "anulada")
+      .order("id"),
+  );
+  return filas.map((r) => ({ ...r, valor: Number(r.valor) }));
+}
+
+async function crearCargoActividad(d: { socio_id: number; periodo_id: number; valor: number; descripcion?: string }) {
+  requireSupabaseEnv();
+  return q<{ id: number }>(
+    supabase
+      .from("cargos_actividades")
+      .insert({
+        socio_id: d.socio_id,
+        periodo_id: d.periodo_id,
+        valor: d.valor,
+        descripcion: d.descripcion?.trim() ? d.descripcion.trim() : null,
+        fecha_cargo: new Date().toISOString().slice(0, 10),
+      })
+      .select("id")
+      .single(),
+  );
+}
+
+async function marcarCargoActividad(id: number, estado: "pendiente" | "pagada") {
+  requireSupabaseEnv();
+  const { error } = await supabase
+    .from("cargos_actividades")
+    .update({ estado, fecha_pago: estado === "pagada" ? new Date().toISOString().slice(0, 10) : null })
+    .eq("id", id);
+  if (error) throw new Error(error.message);
+  return { ok: true as const };
+}
+
+async function borrarCargoActividad(id: number) {
+  requireSupabaseEnv();
+  const { error } = await supabase.from("cargos_actividades").delete().eq("id", id);
+  if (error) throw new Error(error.message);
   return { ok: true as const };
 }
 
@@ -2261,6 +2337,11 @@ export const apiSupabase = {
   crearInteresPendiente,
   marcarInteresPendiente,
   borrarInteresPendiente,
+  matrizDeudaActividades,
+  cargosActividadDeCelda,
+  crearCargoActividad,
+  marcarCargoActividad,
+  borrarCargoActividad,
   prestamosActivos,
   movimientosParaDuplicados,
   borrarDuplicadosBanco,

@@ -3,7 +3,7 @@ import { formatCOP } from "@/lib/natillera/format";
 
 /** Deducción de la liquidación que existe solo cuando la base ya trae su columna. */
 export interface DeduccionExtra {
-  clave: "intPend" | "admin" | "gastos";
+  clave: "intPend" | "actPend" | "admin" | "gastos";
   /** Encabezado corto de la tabla. */
   corto: string;
   /** Nombre para el Excel, Mi liquidación y el recibo. */
@@ -18,6 +18,13 @@ const TODAS: (DeduccionExtra & { existe: (f: Liquidacion) => boolean })[] = [
     largo: "Intereses pendientes de pago",
     existe: (f) => f.deducc_intereses_pendientes != null,
     valor: (f) => Number(f.deducc_intereses_pendientes ?? 0),
+  },
+  {
+    clave: "actPend",
+    corto: "Act. pend.",
+    largo: "Actividades pendientes de pago",
+    existe: (f) => f.deducc_actividades_pendientes != null,
+    valor: (f) => Number(f.deducc_actividades_pendientes ?? 0),
   },
   {
     clave: "admin",

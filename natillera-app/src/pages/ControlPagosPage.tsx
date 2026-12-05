@@ -10,6 +10,7 @@ import { MatrizControl } from "@/components/control/MatrizControl";
 import { PagosCeldaModal } from "@/components/control/PagosCeldaModal";
 import { PrestamoEfectivoModal } from "@/components/control/PrestamoEfectivoModal";
 import { InteresPendienteModal } from "@/components/control/InteresPendienteModal";
+import { DeudaActividadModal } from "@/components/control/DeudaActividadModal";
 import { RegistrarPagoModal, type PagoPreset } from "@/components/dashboard/RegistrarPagoModal";
 import { QuitarSocioModal } from "@/components/dashboard/QuitarSocioModal";
 import {
@@ -45,8 +46,12 @@ const PESTANAS: Record<
   actividades: {
     etiqueta: "Actividades",
     titulo: "Actividades",
-    descripcion: "Lo pagado en actividades, en el mes de cada actividad. En naranja: pendiente. Clic en una celda para registrar un pago.",
-    columnas: [{ concepto: "ACTIVIDADES", letra: "Act", nombre: "Actividades", tono: VERDE, registrable: true, editable: true, pendienteSiVacia: true }],
+    descripcion:
+      "Cada mes: lo pagado en actividades (Act.) y lo que quedó debiendo (Debe, se descuenta en la liquidación). Clic en una celda de Act. para registrar un pago o de Debe para cargar una deuda.",
+    columnas: [
+      { concepto: "ACTIVIDADES", letra: "Act", nombre: "Actividades pagadas", tono: VERDE, registrable: true, editable: true, pendienteSiVacia: true },
+      { concepto: "DEUDA_ACTIVIDADES", letra: "Debe", nombre: "Actividades que debe", tono: NARANJA, registrable: true, editable: false },
+    ],
     totalCombinado: false,
   },
   prestamos: {
@@ -78,6 +83,8 @@ export function ControlPagosPage({ onVolver: _onVolver }: { onVolver?: () => voi
   const [prestamoNuevo, setPrestamoNuevo] = useState<{ socioId: number; mes: string } | null>(null);
   // Intereses pendientes de pago (columna IP).
   const [interesPend, setInteresPend] = useState<{ socioId: number; mes: string } | null>(null);
+  // Deuda de actividades (columna Debe de Actividades).
+  const [deudaAct, setDeudaAct] = useState<{ socioId: number; mes: string } | null>(null);
   const tasas = useApi(() => api.tasasPrestamo(), []);
   // Retirados: ocultos salvo que se pidan; desde el nombre se quita a un socio.
   const [verRetirados, setVerRetirados] = useState(false);
@@ -96,10 +103,12 @@ export function ControlPagosPage({ onVolver: _onVolver }: { onVolver?: () => voi
         api.matrizConcepto("INTERESES_PRESTAMO"),
         api.ahorrosBloqueados(),
         api.matrizInteresesPendientes(),
+        api.matrizDeudaActividades(),
       ]),
     [],
   );
-  const [ahorro, rifa, actividades, prestamo, abonos, intereses, bloqueados, pendientesIP] = datos.data ?? [];
+  const [ahorro, rifa, actividades, prestamo, abonos, intereses, bloqueados, pendientesIP, deudaActividades] =
+    datos.data ?? [];
   const meses = ahorro?.meses ?? [];
 
   const sociosPorId = useMemo(() => new Map<number, Socio>((socios.data ?? []).map((s) => [s.id, s])), [socios.data]);
@@ -143,7 +152,13 @@ export function ControlPagosPage({ onVolver: _onVolver }: { onVolver?: () => voi
         // Un retirado con todo su ahorro bloqueado sigue apareciendo para poder desbloquearlo.
         (id, con) => activoOConValores(id, con || conBloqueo.has(id)),
       ),
-      actividades: unirMatrices([{ concepto: "ACTIVIDADES", matriz: actividades }], activoOConValores),
+      actividades: unirMatrices(
+        [
+          { concepto: "ACTIVIDADES", matriz: actividades },
+          { concepto: "DEUDA_ACTIVIDADES", matriz: deudaActividades },
+        ],
+        activoOConValores,
+      ),
       prestamos: unirMatrices(
         [
           // Ahorro solo aporta la lista de socios (no es columna de esta tabla).
@@ -156,7 +171,7 @@ export function ControlPagosPage({ onVolver: _onVolver }: { onVolver?: () => voi
         (id) => activoOConValores(id, conPrestamos.has(id)),
       ),
     };
-  }, [ahorro, rifa, actividades, prestamo, abonos, intereses, sociosPorId, conBloqueo, conPrestamos, verRetirados, pendientesIP]);
+  }, [ahorro, rifa, actividades, prestamo, abonos, intereses, sociosPorId, conBloqueo, conPrestamos, verRetirados, pendientesIP, deudaActividades]);
 
   const config = PESTANAS[pestana];
   const filas = useMemo(() => {
@@ -177,7 +192,12 @@ export function ControlPagosPage({ onVolver: _onVolver }: { onVolver?: () => voi
           : nSocios,
       ];
     }
-    if (pestana === "actividades") return [{ label: "Total actividades", valor: formatCOPCompacto(t("ACTIVIDADES")) }, nSocios];
+    if (pestana === "actividades")
+      return [
+        { label: "Total actividades", valor: formatCOPCompacto(t("ACTIVIDADES")) },
+        { label: "Deben de actividades", valor: formatCOPCompacto(t("DEUDA_ACTIVIDADES")), detalle: "se descuenta en la liquidación" },
+        nSocios,
+      ];
     return [
       { label: "Prestado", valor: formatCOPCompacto(t("PRESTAMO")) },
       { label: "Abonado a capital", valor: formatCOPCompacto(t("ABONO_PRESTAMO")) },
@@ -201,6 +221,7 @@ export function ControlPagosPage({ onVolver: _onVolver }: { onVolver?: () => voi
   /** Con valor: ver y corregir sus pagos. Vacía: registrar un pago nuevo. */
   function abrirCelda(socioId: number, mes: string, concepto: string, valorActual: number) {
     if (concepto === "INTERES_PENDIENTE") return setInteresPend({ socioId, mes });
+    if (concepto === "DEUDA_ACTIVIDADES") return setDeudaAct({ socioId, mes });
     if (valorActual > 0) setCelda({ socioId, mes, concepto });
     else registrar(socioId, mes, concepto);
   }
@@ -327,6 +348,14 @@ export function ControlPagosPage({ onVolver: _onVolver }: { onVolver?: () => voi
           datos.reload();
         }}
       />
+      {deudaAct && periodoPorNombre.get(deudaAct.mes) && (
+        <DeudaActividadModal
+          socio={{ id: deudaAct.socioId, nombre: sociosPorId.get(deudaAct.socioId)?.nombre ?? "" }}
+          periodo={periodoPorNombre.get(deudaAct.mes)!}
+          onClose={() => setDeudaAct(null)}
+          onCambio={datos.reload}
+        />
+      )}
       {interesPend && periodoPorNombre.get(interesPend.mes) && (
         <InteresPendienteModal
           socio={{ id: interesPend.socioId, nombre: sociosPorId.get(interesPend.socioId)?.nombre ?? "" }}
