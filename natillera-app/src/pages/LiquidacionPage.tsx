@@ -22,7 +22,9 @@ export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void 
   );
 
   // Mismo filtro que la tabla: solo socios con aportes o deudas.
-  const conAlgo = (data ?? []).filter((f) => f.total_aportes > 0 || f.deducc_prestamo > 0 || f.deducc_multas > 0);
+  const conAlgo = (data ?? []).filter(
+    (f) => f.total_aportes > 0 || f.deducc_prestamo > 0 || f.deducc_multas > 0 || Number(f.deducc_intereses_pendientes ?? 0) > 0,
+  );
   // Los retirados se ocultan (y salen de los totales) salvo que se pidan.
   const ocultos = verRetirados ? [] : conAlgo.filter((f) => retirados.has(f.id));
   const visibles = (data ?? []).filter((f) => verRetirados || !retirados.has(f.id));
@@ -30,11 +32,12 @@ export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void 
   const s = (fn: (f: (typeof filas)[number]) => number) => filas.reduce((t, f) => t + fn(f), 0);
   const aportes = s((f) => f.total_aportes);
   const deducciones = s(
-    (f) => f.deducc_prestamo + f.deducc_multas,
+    (f) => f.deducc_prestamo + f.deducc_multas + Number(f.deducc_intereses_pendientes ?? 0),
   );
   const neto = s((f) => f.neto_a_recibir);
   const enNegativo = filas.filter((f) => f.neto_a_recibir < 0).length;
   const conMultas = filas.some((f) => f.utilidad_multas != null);
+  const conIntPend = filas.some((f) => f.deducc_intereses_pendientes != null);
 
   return (
     <InformeLayout
@@ -70,6 +73,7 @@ export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void 
             { titulo: "Total aportes", tipo: "moneda" },
             { titulo: "Saldo préstamo", tipo: "moneda" },
             { titulo: "Multas", tipo: "moneda" },
+            ...(conIntPend ? [{ titulo: "Intereses pendientes", tipo: "moneda" as const }] : []),
             { titulo: "Neto a recibir", tipo: "moneda" },
           ],
           filas: filas.map((f) => [
@@ -82,6 +86,7 @@ export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void 
             f.total_aportes,
             -f.deducc_prestamo,
             -f.deducc_multas,
+            ...(conIntPend ? [-Number(f.deducc_intereses_pendientes ?? 0)] : []),
             f.neto_a_recibir,
           ]),
           totales: [
@@ -94,6 +99,7 @@ export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void 
             aportes,
             -s((f) => f.deducc_prestamo),
             -s((f) => f.deducc_multas),
+            ...(conIntPend ? [-s((f) => Number(f.deducc_intereses_pendientes ?? 0))] : []),
             neto,
           ],
         },

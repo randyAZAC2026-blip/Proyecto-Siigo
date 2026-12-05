@@ -33,12 +33,15 @@ export function LiquidacionCard({
       aportes: acc.aportes + f.total_aportes,
       prestamos: acc.prestamos + f.deducc_prestamo,
       multas: acc.multas + f.deducc_multas,
+      intPend: acc.intPend + Number(f.deducc_intereses_pendientes ?? 0),
       neto: acc.neto + f.neto_a_recibir,
     }),
-    { ahorro: 0, actividades: 0, rifa: 0, utilMultas: 0, intereses: 0, aportes: 0, prestamos: 0, multas: 0, neto: 0 },
+    { ahorro: 0, actividades: 0, rifa: 0, utilMultas: 0, intereses: 0, aportes: 0, prestamos: 0, multas: 0, intPend: 0, neto: 0 },
   );
   // Utilidad de multas pagadas: columna propia cuando ya existe en la base.
   const conMultas = filas.some((f) => f.utilidad_multas != null);
+  // Intereses pendientes de pago (Control de pagos → IP): deducción propia.
+  const conIntPend = filas.some((f) => f.deducc_intereses_pendientes != null);
 
   return (
     <Card className="rounded-[var(--radius-card)] border-[var(--color-border)] shadow-[var(--shadow-card)]">
@@ -57,7 +60,7 @@ export function LiquidacionCard({
               <TableHead className="text-center border-l" colSpan={conMultas ? 5 : 4}>
                 Aportes (+)
               </TableHead>
-              <TableHead className="text-center border-l" colSpan={2}>
+              <TableHead className="text-center border-l" colSpan={conIntPend ? 3 : 2}>
                 Deducciones (−)
               </TableHead>
               <TableHead rowSpan={2} className="text-right border-l">
@@ -74,11 +77,15 @@ export function LiquidacionCard({
               <TableHead className="text-right text-[10px]">Int. pag.</TableHead>
               <TableHead className="text-right text-[10px] border-l">Préstamo</TableHead>
               <TableHead className="text-right text-[10px]">Multas</TableHead>
+              {conIntPend && <TableHead className="text-right text-[10px]">Int. pend.</TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
             {filas
-              .filter((f) => f.total_aportes > 0 || f.deducc_prestamo > 0 || f.deducc_multas > 0)
+              .filter(
+                (f) =>
+                  f.total_aportes > 0 || f.deducc_prestamo > 0 || f.deducc_multas > 0 || Number(f.deducc_intereses_pendientes ?? 0) > 0,
+              )
               .map((f) => (
                 <TableRow key={f.id}>
                   <TableCell className="font-medium text-xs">
@@ -130,6 +137,11 @@ export function LiquidacionCard({
                   <TableCell className="text-right tabular-nums text-xs text-[var(--color-warning)]">
                     {f.deducc_multas > 0 ? "-" + formatCOP(f.deducc_multas) : "—"}
                   </TableCell>
+                  {conIntPend && (
+                    <TableCell className="text-right tabular-nums text-xs text-[var(--color-warning)]">
+                      {Number(f.deducc_intereses_pendientes ?? 0) > 0 ? "-" + formatCOP(Number(f.deducc_intereses_pendientes)) : "—"}
+                    </TableCell>
+                  )}
                   <TableCell
                     className={`text-right tabular-nums font-semibold border-l ${
                       f.neto_a_recibir < 0 ? "text-[var(--color-destructive)]" : "text-[var(--color-success)]"
@@ -164,6 +176,11 @@ export function LiquidacionCard({
               <TableCell className="text-right tabular-nums font-semibold text-xs text-[var(--color-warning)]">
                 -{formatCOP(totales.multas)}
               </TableCell>
+              {conIntPend && (
+                <TableCell className="text-right tabular-nums font-semibold text-xs text-[var(--color-warning)]">
+                  -{formatCOP(totales.intPend)}
+                </TableCell>
+              )}
               <TableCell
                 className={`text-right tabular-nums font-semibold border-l ${
                   totales.neto < 0 ? "text-[var(--color-destructive)]" : "text-[var(--color-success)]"

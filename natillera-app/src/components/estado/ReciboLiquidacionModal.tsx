@@ -82,6 +82,7 @@ export function ReciboLiquidacionModal({ socioId, onClose }: { socioId: number |
   const deudaPrestamos = liq?.deducc_prestamo ?? prest.reduce((t, p) => t + p.debe, 0);
   const deReferidos = liq?.deducc_prestamo_referidos ?? 0;
   const multas = liq?.deducc_multas ?? 0;
+  const intPendientes = Number(liq?.deducc_intereses_pendientes ?? 0);
   const neto = liq?.neto_a_recibir ?? aportes - deudaPrestamos - multas;
   // Rifa: con la regla de utilidad, su parte según el ahorro; si no, lo que pagó.
   const rifa = liq ? rifaEnLiquidacion(liq) : null;
@@ -188,6 +189,7 @@ export function ReciboLiquidacionModal({ socioId, onClose }: { socioId: number |
                 signo="−"
               />
               {multas > 0 && <Renglon etiqueta="Multas" valor={multas} signo="−" />}
+              {intPendientes > 0 && <Renglon etiqueta="Intereses pendientes de pago" valor={intPendientes} signo="−" />}
               <div
                 className={`mt-1 flex justify-between gap-4 rounded-md px-2 py-2 text-base font-bold ${
                   neto < 0 ? "bg-[var(--color-destructive)]/10 text-[var(--color-destructive)]" : "bg-[var(--color-primary)]/10 text-[var(--color-primary)]"
@@ -203,7 +205,7 @@ export function ReciboLiquidacionModal({ socioId, onClose }: { socioId: number |
               <div className="border-t border-[var(--color-text)] pt-1">Recibí conforme · {socio.nombre}</div>
             </div>
             <p className="text-[10px] text-[var(--color-muted)]">
-              Si la natillera se liquidara hoy. El ahorro bloqueado no suma. Los intereses pendientes de préstamos no se descuentan aquí.
+              Si la natillera se liquidara hoy. El ahorro bloqueado no suma. De los intereses pendientes solo se descuentan los registrados en Control de pagos (columna IP).
               {notaUtilidad && ` ${notaUtilidad} La rifa que pagó (${formatCOP(tot.rifa)}) no se devuelve: entra a la utilidad.`}
             </p>
 

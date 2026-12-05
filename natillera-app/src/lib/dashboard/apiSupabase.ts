@@ -13,6 +13,7 @@
 import { FunctionsHttpError } from "@supabase/supabase-js";
 import { supabase, requireSupabaseEnv } from "@/lib/supabase/client";
 import type {
+  InteresPendiente,
   PrestamoActivo,
   ResultadoEliminarPagoPrestamo,
   Resumen,
@@ -562,6 +563,95 @@ async function pagosDeCelda(socioId: number, concepto: string, periodoId: number
     boletas: (f.actividad_boletas ?? []).length,
     bloqueado: f.bloqueado === true,
   }));
+}
+
+// -------------------- intereses pendientes (Control de pagos → IP) --------------------
+
+const FALTA_IP = "Falta correr en Supabase el archivo supabase-intereses-pendientes.sql para registrar intereses pendientes.";
+const faltaTablaIP = (m: string) => /intereses_pendientes/.test(m) && /(does not exist|schema cache|could not find)/i.test(m);
+
+/** Intereses pendientes (sin pagar) por socio y mes. Sin la tabla aún, la matriz queda vacía. */
+async function matrizInteresesPendientes(): Promise<Matriz> {
+  requireSupabaseEnv();
+  const ps = await q<{ id: number; nombre: string; orden: number }[]>(
+    supabase.from("periodos").select("id, nombre, orden").order("orden"),
+  );
+  const { data, error } = await supabase
+    .from("intereses_pendientes")
+    .select("socio_id, periodo_id, valor, socios(nombre, tipo)")
+    .eq("estado", "pendiente");
+  if (error) {
+    if (faltaTablaIP(error.message)) return { meses: ps.map((p) => ({ nombre: p.nombre, orden: p.orden })), socios: [] };
+    throw new Error(error.message);
+  }
+  type Fila = { socio_id: number; periodo_id: number; valor: number; socios: { nombre: string; tipo: string } | null };
+  const periodo = new Map(ps.map((p) => [p.id, p]));
+  const suma = new Map<string, { socio_id: number; nombre: string; periodo: string; orden_periodo: number; valor: number }>();
+  for (const t of (data ?? []) as unknown as Fila[]) {
+    const p = periodo.get(t.periodo_id);
+    if (!p || t.socios?.tipo !== "persona") continue;
+    const k = `${t.socio_id}|${p.id}`;
+    const f = suma.get(k) ?? { socio_id: t.socio_id, nombre: t.socios.nombre, periodo: p.nombre, orden_periodo: p.orden, valor: 0 };
+    f.valor += Number(t.valor);
+    suma.set(k, f);
+  }
+  const m = armarMatriz([...suma.values()]);
+  return { ...m, meses: ps.map((p) => ({ nombre: p.nombre, orden: p.orden })) };
+}
+
+async function interesesPendientesDeCelda(socioId: number, periodoId: number): Promise<InteresPendiente[]> {
+  requireSupabaseEnv();
+  const { data, error } = await supabase
+    .from("intereses_pendientes")
+    .select("id, socio_id, prestamo_id, periodo_id, valor, fecha, notas, estado, pagado_en")
+    .eq("socio_id", socioId)
+    .eq("periodo_id", periodoId)
+    .order("id");
+  if (error) {
+    if (faltaTablaIP(error.message)) return [];
+    throw new Error(error.message);
+  }
+  return ((data ?? []) as InteresPendiente[]).map((r) => ({ ...r, valor: Number(r.valor) }));
+}
+
+async function crearInteresPendiente(d: {
+  socio_id: number;
+  periodo_id: number;
+  valor: number;
+  prestamo_id?: number | null;
+  notas?: string;
+}) {
+  requireSupabaseEnv();
+  const { data, error } = await supabase
+    .from("intereses_pendientes")
+    .insert({
+      socio_id: d.socio_id,
+      periodo_id: d.periodo_id,
+      valor: d.valor,
+      prestamo_id: d.prestamo_id ?? null,
+      notas: d.notas?.trim() ? d.notas.trim() : null,
+    })
+    .select("id")
+    .single();
+  if (error) throw new Error(faltaTablaIP(error.message) ? FALTA_IP : error.message);
+  return data as { id: number };
+}
+
+async function marcarInteresPendiente(id: number, estado: "pendiente" | "pagado") {
+  requireSupabaseEnv();
+  const { error } = await supabase
+    .from("intereses_pendientes")
+    .update({ estado, pagado_en: estado === "pagado" ? new Date().toISOString().slice(0, 10) : null })
+    .eq("id", id);
+  if (error) throw new Error(faltaTablaIP(error.message) ? FALTA_IP : error.message);
+  return { ok: true as const };
+}
+
+async function borrarInteresPendiente(id: number) {
+  requireSupabaseEnv();
+  const { error } = await supabase.from("intereses_pendientes").delete().eq("id", id);
+  if (error) throw new Error(faltaTablaIP(error.message) ? FALTA_IP : error.message);
+  return { ok: true as const };
 }
 
 /** Elimina un abono o pago de intereses (natillera_eliminar_pago_prestamo). */
@@ -2166,6 +2256,11 @@ export const apiSupabase = {
   pagosDeCelda,
   repartirPago,
   eliminarPagoPrestamo,
+  matrizInteresesPendientes,
+  interesesPendientesDeCelda,
+  crearInteresPendiente,
+  marcarInteresPendiente,
+  borrarInteresPendiente,
   prestamosActivos,
   movimientosParaDuplicados,
   borrarDuplicadosBanco,

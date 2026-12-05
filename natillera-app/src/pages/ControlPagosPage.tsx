@@ -9,6 +9,7 @@ import type { ItemResumen } from "@/components/informes/ResumenInforme";
 import { MatrizControl } from "@/components/control/MatrizControl";
 import { PagosCeldaModal } from "@/components/control/PagosCeldaModal";
 import { PrestamoEfectivoModal } from "@/components/control/PrestamoEfectivoModal";
+import { InteresPendienteModal } from "@/components/control/InteresPendienteModal";
 import { RegistrarPagoModal, type PagoPreset } from "@/components/dashboard/RegistrarPagoModal";
 import { QuitarSocioModal } from "@/components/dashboard/QuitarSocioModal";
 import {
@@ -25,6 +26,7 @@ const VERDE = "bg-[var(--color-success)]/15 text-[#2e6b4c]";
 const CELESTE = "bg-[#dde8f3] text-[#2c4f72]";
 const ROJO = "bg-[var(--color-destructive)]/10 text-[#8a2f28]";
 const AZUL = "bg-[var(--color-primary)]/10 text-[var(--color-primary)]";
+const NARANJA = "bg-[var(--color-warning)]/20 text-[#7a4a10] font-semibold";
 
 const PESTANAS: Record<
   Pestana,
@@ -51,11 +53,12 @@ const PESTANAS: Record<
     etiqueta: "Préstamos / Intereses",
     titulo: "Préstamos, abonos e intereses",
     descripcion:
-      "Cada mes: préstamo entregado (P), abono a capital (Ab) e intereses pagados (I). Clic en una celda vacía de P para registrar un préstamo en efectivo, o de Ab o I para un pago.",
+      "Cada mes: préstamo entregado (P), abono a capital (Ab), intereses pagados (I) e intereses pendientes de pago (IP, se descuentan en la liquidación). Clic en una celda vacía de P para un préstamo en efectivo, de Ab o I para un pago, o de IP para registrar un interés que quedó debiendo.",
     columnas: [
       { concepto: "PRESTAMO", letra: "P", nombre: "Préstamo", tono: ROJO, registrable: true, editable: false },
       { concepto: "ABONO_PRESTAMO", letra: "Ab", nombre: "Abono capital", tono: AZUL, registrable: true, editable: false },
       { concepto: "INTERESES_PRESTAMO", letra: "I", nombre: "Intereses", tono: VERDE, registrable: true, editable: false },
+      { concepto: "INTERES_PENDIENTE", letra: "IP", nombre: "Interés pendiente", tono: NARANJA, registrable: true, editable: false },
     ],
     totalCombinado: false,
   },
@@ -73,6 +76,8 @@ export function ControlPagosPage({ onVolver: _onVolver }: { onVolver?: () => voi
   const [celda, setCelda] = useState<{ socioId: number; mes: string; concepto: string } | null>(null);
   // Préstamo en efectivo desde una celda de la columna P.
   const [prestamoNuevo, setPrestamoNuevo] = useState<{ socioId: number; mes: string } | null>(null);
+  // Intereses pendientes de pago (columna IP).
+  const [interesPend, setInteresPend] = useState<{ socioId: number; mes: string } | null>(null);
   const tasas = useApi(() => api.tasasPrestamo(), []);
   // Retirados: ocultos salvo que se pidan; desde el nombre se quita a un socio.
   const [verRetirados, setVerRetirados] = useState(false);
@@ -90,10 +95,11 @@ export function ControlPagosPage({ onVolver: _onVolver }: { onVolver?: () => voi
         api.matrizConcepto("ABONO_PRESTAMO"),
         api.matrizConcepto("INTERESES_PRESTAMO"),
         api.ahorrosBloqueados(),
+        api.matrizInteresesPendientes(),
       ]),
     [],
   );
-  const [ahorro, rifa, actividades, prestamo, abonos, intereses, bloqueados] = datos.data ?? [];
+  const [ahorro, rifa, actividades, prestamo, abonos, intereses, bloqueados, pendientesIP] = datos.data ?? [];
   const meses = ahorro?.meses ?? [];
 
   const sociosPorId = useMemo(() => new Map<number, Socio>((socios.data ?? []).map((s) => [s.id, s])), [socios.data]);
@@ -115,8 +121,11 @@ export function ControlPagosPage({ onVolver: _onVolver }: { onVolver?: () => voi
   const totalBloqueado = (bloqueados ?? []).reduce((t, b) => t + b.valor, 0);
   const conBloqueo = useMemo(() => new Set((bloqueados ?? []).map((b) => b.socio_id)), [bloqueados]);
   const conPrestamos = useMemo(
-    () => new Set([prestamo, abonos, intereses].flatMap((m) => (m?.socios ?? []).filter((s) => s.total > 0).map((s) => s.socio_id))),
-    [prestamo, abonos, intereses],
+    () =>
+      new Set(
+        [prestamo, abonos, intereses, pendientesIP].flatMap((m) => (m?.socios ?? []).filter((s) => s.total > 0).map((s) => s.socio_id)),
+      ),
+    [prestamo, abonos, intereses, pendientesIP],
   );
 
   // Todos los socios activos (para registrar los meses en blanco y préstamos en
@@ -142,11 +151,12 @@ export function ControlPagosPage({ onVolver: _onVolver }: { onVolver?: () => voi
           { concepto: "PRESTAMO", matriz: prestamo },
           { concepto: "ABONO_PRESTAMO", matriz: abonos },
           { concepto: "INTERESES_PRESTAMO", matriz: intereses },
+          { concepto: "INTERES_PENDIENTE", matriz: pendientesIP },
         ],
         (id) => activoOConValores(id, conPrestamos.has(id)),
       ),
     };
-  }, [ahorro, rifa, actividades, prestamo, abonos, intereses, sociosPorId, conBloqueo, conPrestamos, verRetirados]);
+  }, [ahorro, rifa, actividades, prestamo, abonos, intereses, sociosPorId, conBloqueo, conPrestamos, verRetirados, pendientesIP]);
 
   const config = PESTANAS[pestana];
   const filas = useMemo(() => {
@@ -172,6 +182,7 @@ export function ControlPagosPage({ onVolver: _onVolver }: { onVolver?: () => voi
       { label: "Prestado", valor: formatCOPCompacto(t("PRESTAMO")) },
       { label: "Abonado a capital", valor: formatCOPCompacto(t("ABONO_PRESTAMO")) },
       { label: "Intereses pagados", valor: formatCOPCompacto(t("INTERESES_PRESTAMO")) },
+      { label: "Intereses pendientes", valor: formatCOPCompacto(t("INTERES_PENDIENTE")), detalle: "se descuentan en la liquidación" },
       { label: "Socios con préstamo", valor: String(tablas.prestamos.filter((f) => conPrestamos.has(f.socio_id)).length) },
     ];
   })();
@@ -189,6 +200,7 @@ export function ControlPagosPage({ onVolver: _onVolver }: { onVolver?: () => voi
 
   /** Con valor: ver y corregir sus pagos. Vacía: registrar un pago nuevo. */
   function abrirCelda(socioId: number, mes: string, concepto: string, valorActual: number) {
+    if (concepto === "INTERES_PENDIENTE") return setInteresPend({ socioId, mes });
     if (valorActual > 0) setCelda({ socioId, mes, concepto });
     else registrar(socioId, mes, concepto);
   }
@@ -315,6 +327,15 @@ export function ControlPagosPage({ onVolver: _onVolver }: { onVolver?: () => voi
           datos.reload();
         }}
       />
+      {interesPend && periodoPorNombre.get(interesPend.mes) && (
+        <InteresPendienteModal
+          socio={{ id: interesPend.socioId, nombre: sociosPorId.get(interesPend.socioId)?.nombre ?? "" }}
+          periodo={periodoPorNombre.get(interesPend.mes)!}
+          tasa={tasas.data?.socios ?? null}
+          onClose={() => setInteresPend(null)}
+          onCambio={datos.reload}
+        />
+      )}
       {prestamoNuevo && periodoPorNombre.get(prestamoNuevo.mes) && (
         <PrestamoEfectivoModal
           socio={{ id: prestamoNuevo.socioId, nombre: sociosPorId.get(prestamoNuevo.socioId)?.nombre ?? "" }}

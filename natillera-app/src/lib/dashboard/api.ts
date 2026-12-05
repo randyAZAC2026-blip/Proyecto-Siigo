@@ -208,6 +208,21 @@ export interface Liquidacion {
   /** Utilidad de las multas pagadas que le toca (proporcional al ahorro). Desde supabase-utilidades.sql. */
   utilidad_multas?: number;
   multas_pagadas_total?: number;
+  /** Intereses registrados como pendientes de pago (se descuentan). Desde supabase-intereses-pendientes.sql. */
+  deducc_intereses_pendientes?: number;
+}
+
+/** Interés que un socio quedó debiendo en un mes (Control de pagos → IP). */
+export interface InteresPendiente {
+  id: number;
+  socio_id: number;
+  prestamo_id: number | null;
+  periodo_id: number;
+  valor: number;
+  fecha: string;
+  notas: string | null;
+  estado: "pendiente" | "pagado";
+  pagado_en: string | null;
 }
 
 export interface MoraDetalle {
@@ -948,6 +963,17 @@ const apiHttp = {
   pagosDeCelda: (_socioId: number, _concepto: string, _periodoId: number): Promise<PagoCelda[]> => soloNube(),
   repartirPago: (_id: number, _lineas: LineaReparto[]): Promise<{ ok: true; transacciones: number[] }> => soloNube(),
   eliminarPagoPrestamo: (_transaccionId: number, _motivo?: string): Promise<ResultadoEliminarPagoPrestamo> => soloNube(),
+  matrizInteresesPendientes: (): Promise<Matriz> => soloNube(),
+  interesesPendientesDeCelda: (_socioId: number, _periodoId: number): Promise<InteresPendiente[]> => soloNube(),
+  crearInteresPendiente: (_d: {
+    socio_id: number;
+    periodo_id: number;
+    valor: number;
+    prestamo_id?: number | null;
+    notas?: string;
+  }): Promise<{ id: number }> => soloNube(),
+  marcarInteresPendiente: (_id: number, _estado: "pendiente" | "pagado"): Promise<{ ok: true }> => soloNube(),
+  borrarInteresPendiente: (_id: number): Promise<{ ok: true }> => soloNube(),
   ahorrosBloqueados: (): Promise<AhorroBloqueado[]> => soloNube(),
   prestamosActivos: (_ids: number[]): Promise<PrestamoActivo[]> => soloNube(),
   movimientosParaDuplicados: (): Promise<MovimientoBanco[]> => soloNube(),
