@@ -12,6 +12,7 @@ import type { Liquidacion } from "@/lib/dashboard/api";
 import { ReceiptText } from "lucide-react";
 import { BotonQuitarSocio } from "@/components/dashboard/RetiradosOcultos";
 import { multasEnLiquidacion, rifaEnLiquidacion, resumenUtilidad } from "@/lib/natillera/rifaPolla";
+import { deduccionesExtra, resumenGastos } from "@/lib/natillera/deduccionesLiquidacion";
 
 export function LiquidacionCard({
   filas,
@@ -33,15 +34,15 @@ export function LiquidacionCard({
       aportes: acc.aportes + f.total_aportes,
       prestamos: acc.prestamos + f.deducc_prestamo,
       multas: acc.multas + f.deducc_multas,
-      intPend: acc.intPend + Number(f.deducc_intereses_pendientes ?? 0),
       neto: acc.neto + f.neto_a_recibir,
     }),
-    { ahorro: 0, actividades: 0, rifa: 0, utilMultas: 0, intereses: 0, aportes: 0, prestamos: 0, multas: 0, intPend: 0, neto: 0 },
+    { ahorro: 0, actividades: 0, rifa: 0, utilMultas: 0, intereses: 0, aportes: 0, prestamos: 0, multas: 0, neto: 0 },
   );
   // Utilidad de multas pagadas: columna propia cuando ya existe en la base.
   const conMultas = filas.some((f) => f.utilidad_multas != null);
-  // Intereses pendientes de pago (Control de pagos → IP): deducción propia.
-  const conIntPend = filas.some((f) => f.deducc_intereses_pendientes != null);
+  // Intereses que debe, administración y gastos bancarios: columnas cuando ya existen en la base.
+  const extras = deduccionesExtra(filas);
+  const totalExtra = (i: number) => filas.reduce((t, f) => t + extras[i].valor(f), 0);
 
   return (
     <Card className="rounded-[var(--radius-card)] border-[var(--color-border)] shadow-[var(--shadow-card)]">
@@ -50,6 +51,7 @@ export function LiquidacionCard({
         <CardDescription>
           Aportes (+) menos deducciones (−). Neto en rojo: el socio queda debiendo a la natillera. * El préstamo incluye lo que deben los referidos que el socio recomendó.
           {resumenUtilidad(filas) && <span className="mt-1 block">{resumenUtilidad(filas)}</span>}
+          {resumenGastos(filas) && <span className="mt-1 block">{resumenGastos(filas)}</span>}
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -60,7 +62,7 @@ export function LiquidacionCard({
               <TableHead className="text-center border-l" colSpan={conMultas ? 5 : 4}>
                 Aportes (+)
               </TableHead>
-              <TableHead className="text-center border-l" colSpan={conIntPend ? 3 : 2}>
+              <TableHead className="text-center border-l" colSpan={2 + extras.length}>
                 Deducciones (−)
               </TableHead>
               <TableHead rowSpan={2} className="text-right border-l">
@@ -77,14 +79,18 @@ export function LiquidacionCard({
               <TableHead className="text-right text-[10px]">Int. pag.</TableHead>
               <TableHead className="text-right text-[10px] border-l">Préstamo</TableHead>
               <TableHead className="text-right text-[10px]">Multas</TableHead>
-              {conIntPend && <TableHead className="text-right text-[10px]">Int. pend.</TableHead>}
+              {extras.map((d) => (
+                <TableHead key={d.clave} className="text-right text-[10px]" title={d.largo}>
+                  {d.corto}
+                </TableHead>
+              ))}
             </TableRow>
           </TableHeader>
           <TableBody>
             {filas
               .filter(
                 (f) =>
-                  f.total_aportes > 0 || f.deducc_prestamo > 0 || f.deducc_multas > 0 || Number(f.deducc_intereses_pendientes ?? 0) > 0,
+                  f.total_aportes > 0 || f.deducc_prestamo > 0 || f.deducc_multas > 0 || extras.some((d) => d.valor(f) > 0),
               )
               .map((f) => (
                 <TableRow key={f.id}>
@@ -137,11 +143,11 @@ export function LiquidacionCard({
                   <TableCell className="text-right tabular-nums text-xs text-[var(--color-warning)]">
                     {f.deducc_multas > 0 ? "-" + formatCOP(f.deducc_multas) : "—"}
                   </TableCell>
-                  {conIntPend && (
-                    <TableCell className="text-right tabular-nums text-xs text-[var(--color-warning)]">
-                      {Number(f.deducc_intereses_pendientes ?? 0) > 0 ? "-" + formatCOP(Number(f.deducc_intereses_pendientes)) : "—"}
+                  {extras.map((d) => (
+                    <TableCell key={d.clave} className="text-right tabular-nums text-xs text-[var(--color-warning)]">
+                      {d.valor(f) > 0 ? "-" + formatCOP(d.valor(f)) : "—"}
                     </TableCell>
-                  )}
+                  ))}
                   <TableCell
                     className={`text-right tabular-nums font-semibold border-l ${
                       f.neto_a_recibir < 0 ? "text-[var(--color-destructive)]" : "text-[var(--color-success)]"
@@ -176,11 +182,11 @@ export function LiquidacionCard({
               <TableCell className="text-right tabular-nums font-semibold text-xs text-[var(--color-warning)]">
                 -{formatCOP(totales.multas)}
               </TableCell>
-              {conIntPend && (
-                <TableCell className="text-right tabular-nums font-semibold text-xs text-[var(--color-warning)]">
-                  -{formatCOP(totales.intPend)}
+              {extras.map((d, i) => (
+                <TableCell key={d.clave} className="text-right tabular-nums font-semibold text-xs text-[var(--color-warning)]">
+                  -{formatCOP(totalExtra(i))}
                 </TableCell>
-              )}
+              ))}
               <TableCell
                 className={`text-right tabular-nums font-semibold border-l ${
                   totales.neto < 0 ? "text-[var(--color-destructive)]" : "text-[var(--color-success)]"

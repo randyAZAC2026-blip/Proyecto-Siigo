@@ -210,6 +210,12 @@ export interface Liquidacion {
   multas_pagadas_total?: number;
   /** Intereses registrados como pendientes de pago (se descuentan). Desde supabase-intereses-pendientes.sql. */
   deducc_intereses_pendientes?: number;
+  /** Administración fija por socio activo. Desde supabase-administracion-gastos.sql. */
+  deducc_administracion?: number;
+  /** Su parte de los gastos del banco (iguales entre los socios activos). */
+  deducc_gastos_bancarios?: number;
+  gastos_bancarios_total?: number;
+  socios_activos?: number;
 }
 
 /** Interés que un socio quedó debiendo en un mes (Control de pagos → IP). */

@@ -9,6 +9,7 @@ import { RetiradosOcultos } from "@/components/dashboard/RetiradosOcultos";
 import { QuitarSocioModal } from "@/components/dashboard/QuitarSocioModal";
 import { ReciboLiquidacionModal } from "@/components/estado/ReciboLiquidacionModal";
 import { multasEnLiquidacion, rifaEnLiquidacion } from "@/lib/natillera/rifaPolla";
+import { deduccionesExtra } from "@/lib/natillera/deduccionesLiquidacion";
 
 export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void }) {
   const { data, loading, error, reload } = useApi(() => api.liquidacion(), []);
@@ -22,8 +23,9 @@ export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void 
   );
 
   // Mismo filtro que la tabla: solo socios con aportes o deudas.
+  const extras = deduccionesExtra(data ?? []);
   const conAlgo = (data ?? []).filter(
-    (f) => f.total_aportes > 0 || f.deducc_prestamo > 0 || f.deducc_multas > 0 || Number(f.deducc_intereses_pendientes ?? 0) > 0,
+    (f) => f.total_aportes > 0 || f.deducc_prestamo > 0 || f.deducc_multas > 0 || extras.some((d) => d.valor(f) > 0),
   );
   // Los retirados se ocultan (y salen de los totales) salvo que se pidan.
   const ocultos = verRetirados ? [] : conAlgo.filter((f) => retirados.has(f.id));
@@ -32,17 +34,16 @@ export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void 
   const s = (fn: (f: (typeof filas)[number]) => number) => filas.reduce((t, f) => t + fn(f), 0);
   const aportes = s((f) => f.total_aportes);
   const deducciones = s(
-    (f) => f.deducc_prestamo + f.deducc_multas + Number(f.deducc_intereses_pendientes ?? 0),
+    (f) => f.deducc_prestamo + f.deducc_multas + extras.reduce((t, d) => t + d.valor(f), 0),
   );
   const neto = s((f) => f.neto_a_recibir);
   const enNegativo = filas.filter((f) => f.neto_a_recibir < 0).length;
   const conMultas = filas.some((f) => f.utilidad_multas != null);
-  const conIntPend = filas.some((f) => f.deducc_intereses_pendientes != null);
 
   return (
     <InformeLayout
       titulo="Liquidación"
-      descripcion="Si el ciclo se cerrara hoy: cada socio recibe su ahorro, actividades, intereses pagados y su parte de las utilidades de la rifa polla y de las multas pagadas (según su ahorro), menos lo que debe (saldo de préstamo y multas)."
+      descripcion="Si el ciclo se cerrara hoy: cada socio recibe su ahorro, actividades, intereses pagados y su parte de las utilidades de la rifa polla y de las multas pagadas (según su ahorro), menos lo que debe (saldo de préstamo, multas, intereses pendientes, administración y su parte de los gastos del banco)."
       Icon={Wallet}
       horizontal
       cargando={loading}
@@ -73,7 +74,7 @@ export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void 
             { titulo: "Total aportes", tipo: "moneda" },
             { titulo: "Saldo préstamo", tipo: "moneda" },
             { titulo: "Multas", tipo: "moneda" },
-            ...(conIntPend ? [{ titulo: "Intereses pendientes", tipo: "moneda" as const }] : []),
+            ...extras.map((d) => ({ titulo: d.largo, tipo: "moneda" as const })),
             { titulo: "Neto a recibir", tipo: "moneda" },
           ],
           filas: filas.map((f) => [
@@ -86,7 +87,7 @@ export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void 
             f.total_aportes,
             -f.deducc_prestamo,
             -f.deducc_multas,
-            ...(conIntPend ? [-Number(f.deducc_intereses_pendientes ?? 0)] : []),
+            ...extras.map((d) => -d.valor(f)),
             f.neto_a_recibir,
           ]),
           totales: [
@@ -99,7 +100,7 @@ export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void 
             aportes,
             -s((f) => f.deducc_prestamo),
             -s((f) => f.deducc_multas),
-            ...(conIntPend ? [-s((f) => Number(f.deducc_intereses_pendientes ?? 0))] : []),
+            ...extras.map((d) => -s((f) => d.valor(f))),
             neto,
           ],
         },

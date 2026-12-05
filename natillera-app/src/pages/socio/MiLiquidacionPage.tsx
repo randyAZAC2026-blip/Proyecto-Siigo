@@ -1,5 +1,6 @@
 import { AlertCircle, Printer } from "lucide-react";
 import { multasEnLiquidacion, rifaEnLiquidacion } from "@/lib/natillera/rifaPolla";
+import { deduccionesExtra } from "@/lib/natillera/deduccionesLiquidacion";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -68,9 +69,11 @@ export function MiLiquidacionPage({ socioId }: { socioId: number }) {
               </div>
               <Linea label="Saldo de préstamos" valor={l.deducc_prestamo} signo="-" />
               <Linea label="Multas pendientes" valor={l.deducc_multas} signo="-" />
-              {Number(l.deducc_intereses_pendientes ?? 0) > 0 && (
-                <Linea label="Intereses pendientes de pago" valor={Number(l.deducc_intereses_pendientes)} signo="-" />
-              )}
+              {deduccionesExtra([l])
+                .filter((d) => d.valor(l) > 0)
+                .map((d) => (
+                  <Linea key={d.clave} label={d.largo} valor={d.valor(l)} signo="-" />
+                ))}
             </div>
             <div className="mt-3 flex items-center justify-between rounded-md border border-[var(--color-primary)]/20 bg-[var(--color-primary)]/5 px-3 py-2">
               <span className="text-sm font-semibold">Neto a recibir</span>

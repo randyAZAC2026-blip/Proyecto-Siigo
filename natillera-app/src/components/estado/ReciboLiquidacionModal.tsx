@@ -7,6 +7,7 @@ import { useApi } from "@/lib/dashboard/useApi";
 import { formatCOP, formatFechaCorta } from "@/lib/natillera/format";
 import { filasPorMes, prestamosRecibo, totalFilas, type FilaReciboMes } from "@/lib/natillera/reciboLiquidacion";
 import { multasEnLiquidacion, rifaEnLiquidacion, resumenUtilidad } from "@/lib/natillera/rifaPolla";
+import { deduccionesExtra } from "@/lib/natillera/deduccionesLiquidacion";
 
 const th = "px-2 py-1.5 text-right text-[11px] font-medium text-[var(--color-muted)]";
 const thIzq = "px-2 py-1.5 text-left text-[11px] font-medium text-[var(--color-muted)]";
@@ -82,7 +83,7 @@ export function ReciboLiquidacionModal({ socioId, onClose }: { socioId: number |
   const deudaPrestamos = liq?.deducc_prestamo ?? prest.reduce((t, p) => t + p.debe, 0);
   const deReferidos = liq?.deducc_prestamo_referidos ?? 0;
   const multas = liq?.deducc_multas ?? 0;
-  const intPendientes = Number(liq?.deducc_intereses_pendientes ?? 0);
+  const extras = liq ? deduccionesExtra([liq]).filter((d) => d.valor(liq) > 0) : [];
   const neto = liq?.neto_a_recibir ?? aportes - deudaPrestamos - multas;
   // Rifa: con la regla de utilidad, su parte según el ahorro; si no, lo que pagó.
   const rifa = liq ? rifaEnLiquidacion(liq) : null;
@@ -189,7 +190,8 @@ export function ReciboLiquidacionModal({ socioId, onClose }: { socioId: number |
                 signo="−"
               />
               {multas > 0 && <Renglon etiqueta="Multas" valor={multas} signo="−" />}
-              {intPendientes > 0 && <Renglon etiqueta="Intereses pendientes de pago" valor={intPendientes} signo="−" />}
+              {liq &&
+                extras.map((d) => <Renglon key={d.clave} etiqueta={d.largo} valor={d.valor(liq)} signo="−" />)}
               <div
                 className={`mt-1 flex justify-between gap-4 rounded-md px-2 py-2 text-base font-bold ${
                   neto < 0 ? "bg-[var(--color-destructive)]/10 text-[var(--color-destructive)]" : "bg-[var(--color-primary)]/10 text-[var(--color-primary)]"
