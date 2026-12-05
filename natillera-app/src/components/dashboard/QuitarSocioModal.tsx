@@ -148,10 +148,12 @@ export function QuitarSocioModal({
 
             {sePuedeBorrar && (
               <p className="text-sm">
-                No tiene pagos, préstamos ni boletas: se puede <span className="font-semibold">borrar del todo</span>.
+                {retirado ? "Está retirado y no" : "No"} tiene pagos, préstamos ni boletas: se puede{" "}
+                {retirado && "reactivar o "}
+                <span className="font-semibold">borrar del todo</span>.
                 {historial!.banco > 0 &&
                   ` Sus ${historial!.banco} movimientos del banco quedan sin socio asignado (no se borran).`}{" "}
-                Esto no se puede deshacer.
+                Borrar no se puede deshacer.
               </p>
             )}
 
@@ -163,7 +165,7 @@ export function QuitarSocioModal({
                 {retirado ? (
                   conAhorro && !conservarAhorro ? (
                     <>
-                      <p className="text-[var(--color-muted)]">Ya está retirado, pero todavía le queda ahorro.</p>
+                      <p className="text-[var(--color-muted)]">Ya está retirado, pero todavía le queda ahorro: puedes reactivarlo o poner su ahorro en cero.</p>
                       {avisoAhorro}
                     </>
                   ) : (
@@ -218,13 +220,14 @@ export function QuitarSocioModal({
               {retirado ? "Poner ahorro en cero" : "Retirar"}
             </Button>
           )}
-          {!hecho && listo && !sePuedeBorrar && retirado && (!conAhorro || conservarAhorro) && (
+          {/* Un retirado siempre se puede reactivar (tenga o no historial o ahorro). */}
+          {!hecho && listo && retirado && (
             <Button
               disabled={enviando}
               onClick={() =>
                 ejecutar(async () => {
                   await api.cambiarEstadoSocio(socio.id, "activo");
-                  return "Socio reactivado.";
+                  return "Socio reactivado: vuelve a aparecer en Control de pagos, Préstamos y Liquidación, y ya cuenta para la administración y los gastos bancarios.";
                 })
               }
             >
