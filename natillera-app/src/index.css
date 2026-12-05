@@ -276,3 +276,24 @@ body {
     display: table-header-group;
   }
 }
+
+/* Recibo de liquidación: al imprimirlo solo sale la ventana, no la página de atrás. */
+@media print {
+  html.imprimir-recibo #root,
+  html.imprimir-recibo [data-slot="dialog-overlay"] {
+    display: none !important;
+  }
+  html.imprimir-recibo [data-recibo] {
+    position: static !important;
+    inset: auto !important;
+    transform: none !important;
+    translate: none !important;
+    width: 100% !important;
+    max-width: none !important;
+    max-height: none !important;
+    overflow: visible !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+  }
+}

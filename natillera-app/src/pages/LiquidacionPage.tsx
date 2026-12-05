@@ -7,12 +7,14 @@ import { InformeLayout } from "@/components/informes/InformeLayout";
 import { LiquidacionCard } from "@/components/dashboard/LiquidacionCard";
 import { RetiradosOcultos } from "@/components/dashboard/RetiradosOcultos";
 import { QuitarSocioModal } from "@/components/dashboard/QuitarSocioModal";
+import { ReciboLiquidacionModal } from "@/components/estado/ReciboLiquidacionModal";
 
 export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void }) {
   const { data, loading, error, reload } = useApi(() => api.liquidacion(), []);
   const socios = useApi(() => api.socios(), []);
   const [verRetirados, setVerRetirados] = useState(false);
   const [aQuitar, setAQuitar] = useState<Socio | null>(null);
+  const [recibo, setRecibo] = useState<number | null>(null);
   const retirados = useMemo(
     () => new Set((socios.data ?? []).filter((x) => x.estado === "inactivo").map((x) => x.id)),
     [socios.data],
@@ -101,9 +103,14 @@ export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void 
           porDevolver={ocultos.reduce((t, f) => t + Math.max(0, f.neto_a_recibir), 0)}
         />
         {data && (
-          <LiquidacionCard filas={visibles} onQuitar={(id) => setAQuitar(socios.data?.find((x) => x.id === id) ?? null)} />
+          <LiquidacionCard
+            filas={visibles}
+            onQuitar={(id) => setAQuitar(socios.data?.find((x) => x.id === id) ?? null)}
+            onRecibo={setRecibo}
+          />
         )}
       </div>
+      {recibo != null && <ReciboLiquidacionModal socioId={recibo} onClose={() => setRecibo(null)} />}
       <QuitarSocioModal
         conservarAhorro
         socio={aQuitar}

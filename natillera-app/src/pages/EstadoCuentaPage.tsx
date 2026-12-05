@@ -26,6 +26,8 @@ import { InformeLayout } from "@/components/informes/InformeLayout";
 import { ValidacionMesSocio } from "@/components/estado/ValidacionMesSocio";
 import { InteresesPrestamosSocio } from "@/components/estado/InteresesPrestamosSocio";
 import { ModulosEstado, type ModuloEstado, type OpcionModulo } from "@/components/estado/ModulosEstado";
+import { ReciboLiquidacionModal } from "@/components/estado/ReciboLiquidacionModal";
+import { ReceiptText } from "lucide-react";
 import { calcularIntereses } from "@/lib/natillera/interesesPrestamo";
 import { COLUMNAS_VALIDACION, mesLargo } from "@/lib/natillera/validacion";
 
@@ -37,6 +39,7 @@ export function EstadoCuentaPage({ onVolver: _onVolver, socioFijo }: { onVolver?
   const socioId = socioFijo ?? socioElegido;
   const [filtroConcepto, setFiltroConcepto] = useState<string>("");
   const [modulo, setModulo] = useState<ModuloEstado>("movimientos");
+  const [verRecibo, setVerRecibo] = useState(false);
 
   const detalle = useApi(
     () => (socioId ? api.socioById(socioId) : Promise.resolve(null as never)),
@@ -262,6 +265,14 @@ export function EstadoCuentaPage({ onVolver: _onVolver, socioFijo }: { onVolver?
           {detalle.data && (
             <>
               <SaldoResumen socio={detalle.data.socio} />
+              {conValidacion && (
+                <div className="flex justify-end" data-print="hide">
+                  <Button variant="outline" size="sm" onClick={() => setVerRecibo(true)}>
+                    <ReceiptText className="size-4" /> Recibo de liquidación
+                  </Button>
+                </div>
+              )}
+              {verRecibo && socioId && <ReciboLiquidacionModal socioId={socioId} onClose={() => setVerRecibo(false)} />}
               {conValidacion && (
                 <ModulosEstado opciones={opcionesModulo} actual={moduloVisible} onChange={setModulo} />
               )}

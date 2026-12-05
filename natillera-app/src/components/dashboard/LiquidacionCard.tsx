@@ -9,9 +9,19 @@ import {
 } from "@/components/ui/table";
 import { formatCOP } from "@/lib/natillera/format";
 import type { Liquidacion } from "@/lib/dashboard/api";
+import { ReceiptText } from "lucide-react";
 import { BotonQuitarSocio } from "@/components/dashboard/RetiradosOcultos";
 
-export function LiquidacionCard({ filas, onQuitar }: { filas: Liquidacion[]; onQuitar?: (socioId: number) => void }) {
+export function LiquidacionCard({
+  filas,
+  onQuitar,
+  onRecibo,
+}: {
+  filas: Liquidacion[];
+  onQuitar?: (socioId: number) => void;
+  /** Abre el recibo personal de liquidación del socio. */
+  onRecibo?: (socioId: number) => void;
+}) {
   const totales = filas.reduce(
     (acc, f) => ({
       ahorro: acc.ahorro + f.ahorro,
@@ -65,7 +75,19 @@ export function LiquidacionCard({ filas, onQuitar }: { filas: Liquidacion[]; onQ
                 <TableRow key={f.id}>
                   <TableCell className="font-medium text-xs">
                     <span className="flex items-center gap-1">
-                      {f.nombre}
+                      {onRecibo ? (
+                        <button
+                          type="button"
+                          onClick={() => onRecibo(f.id)}
+                          title={`Recibo de liquidación de ${f.nombre}`}
+                          className="inline-flex items-center gap-1 text-left hover:text-[var(--color-primary)] hover:underline"
+                        >
+                          <ReceiptText className="size-3 shrink-0 text-[var(--color-muted)]" />
+                          {f.nombre}
+                        </button>
+                      ) : (
+                        f.nombre
+                      )}
                       {onQuitar && <BotonQuitarSocio nombre={f.nombre} onClick={() => onQuitar(f.id)} />}
                     </span>
                   </TableCell>
