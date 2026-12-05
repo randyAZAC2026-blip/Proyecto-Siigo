@@ -161,7 +161,7 @@ export function PrestamosPage({ onVolver, modoSocio = false }: { onVolver?: () =
           <p className="text-sm text-[var(--color-muted)] mt-1">
             {modoSocio
               ? "Lo que te han prestado, lo que has abonado y lo que te falta."
-              : "Un socio por fila con todos sus préstamos acumulados. Clic para ver el detalle."}
+              : "Un socio por fila con todos sus préstamos: lo prestado, lo abonado a capital y lo que debe hoy después de abonos. Clic para ver el detalle."}
           </p>
         </div>
         <div className="flex flex-wrap items-start gap-2">
@@ -185,10 +185,15 @@ export function PrestamosPage({ onVolver, modoSocio = false }: { onVolver?: () =
         </div>
       )}
 
-      <div className={`grid gap-3 grid-cols-2 ${modoSocio ? "sm:grid-cols-3" : "sm:grid-cols-4"}`}>
+      <div className={`grid gap-3 grid-cols-2 ${modoSocio ? "sm:grid-cols-4" : "sm:grid-cols-5"}`}>
         <MiniTile label="Total prestado" value={formatCOP(tot.total_prestado)} color="var(--color-muted)" />
         <MiniTile
-          label="Saldo capital pendiente"
+          label="Abonado a capital"
+          value={formatCOP(tot.total_prestado - tot.saldo_capital)}
+          color="var(--color-primary)"
+        />
+        <MiniTile
+          label="Deben hoy (después de abonos)"
           value={formatCOP(tot.saldo_capital)}
           color="var(--color-warning)"
         />
@@ -296,8 +301,9 @@ export function PrestamosPage({ onVolver, modoSocio = false }: { onVolver?: () =
                   <TableHead />
                   <TableHead>Socio</TableHead>
                   <TableHead className="text-center">Préstamos</TableHead>
-                  <TableHead className="text-right">Capital inicial</TableHead>
-                  <TableHead className="text-right">Saldo capital</TableHead>
+                  <TableHead className="text-right">Prestado</TableHead>
+                  <TableHead className="text-right">Abonado</TableHead>
+                  <TableHead className="text-right">Debe hoy</TableHead>
                   <TableHead className="text-right">Int. pagados</TableHead>
                   <TableHead className="text-center">Estado</TableHead>
                 </TableRow>
@@ -315,7 +321,7 @@ export function PrestamosPage({ onVolver, modoSocio = false }: { onVolver?: () =
                 ))}
                 {filtradas.length === 0 && (
                   <TableRow>
-                    <TableCell colSpan={7} className="text-center text-sm text-[var(--color-muted)]">
+                    <TableCell colSpan={8} className="text-center text-sm text-[var(--color-muted)]">
                       {busqueda
                         ? "No hay socios con préstamo que coincidan con la búsqueda."
                         : modoSocio
@@ -409,9 +415,9 @@ function TarjetaSocio({
           </Badge>
         </div>
         <div className="grid grid-cols-3 gap-2">
-          <Dato label="Saldo capital" valor={formatCOP(fila.saldo)} clase="font-semibold text-[var(--color-warning)]" />
-          <Dato label="Capital inicial" valor={formatCOP(fila.monto_prestado)} />
-          <Dato label="Int. pagados" valor={formatCOP(fila.intereses_pagados)} clase="text-[var(--color-success)]" />
+          <Dato label="Debe hoy" valor={formatCOP(fila.saldo)} clase="font-semibold text-[var(--color-warning)]" />
+          <Dato label="Prestado" valor={formatCOP(fila.monto_prestado)} />
+          <Dato label="Abonado" valor={formatCOP(fila.monto_prestado - fila.saldo)} clase="text-[var(--color-primary)]" />
         </div>
         <div className="text-[11px] text-[var(--color-muted)]">
           {fila.prestamos.length} {fila.prestamos.length === 1 ? "préstamo" : "préstamos"}
@@ -470,7 +476,10 @@ function FilaExpansible({
         <TableCell className="text-right tabular-nums text-xs">
           {formatCOP(fila.monto_prestado)}
         </TableCell>
-        <TableCell className="text-right tabular-nums text-xs font-semibold text-[var(--color-warning)]">
+        <TableCell className="text-right tabular-nums text-xs text-[var(--color-primary)]">
+          {formatCOP(fila.monto_prestado - fila.saldo)}
+        </TableCell>
+        <TableCell className="text-right tabular-nums text-sm font-semibold text-[var(--color-warning)]">
           {formatCOP(fila.saldo)}
         </TableCell>
         <TableCell className="text-right tabular-nums text-xs text-[var(--color-success)]">
@@ -484,7 +493,7 @@ function FilaExpansible({
       </TableRow>
       {abierto && (
         <TableRow>
-          <TableCell colSpan={7} className="bg-[var(--color-primary)]/5 p-4">
+          <TableCell colSpan={8} className="bg-[var(--color-primary)]/5 p-4">
             <Detalle fila={fila} matriz={matriz} />
           </TableCell>
         </TableRow>
@@ -526,8 +535,9 @@ function Detalle({
               <TableRow>
                 <TableHead><span className="max-sm:hidden">Préstamo </span>#</TableHead>
                 <TableHead className="hidden sm:table-cell">Desembolso</TableHead>
-                <TableHead className="text-right">Capital inicial</TableHead>
-                <TableHead className="text-right">Saldo</TableHead>
+                <TableHead className="text-right">Prestado</TableHead>
+                <TableHead className="text-right">Abonado</TableHead>
+                <TableHead className="text-right">Debe hoy</TableHead>
                 <TableHead className="hidden sm:table-cell text-right">Intereses pagados</TableHead>
               </TableRow>
             </TableHeader>
@@ -540,6 +550,9 @@ function Detalle({
                     {formatCOP(p.monto_prestado)}
                   </TableCell>
                   <TableCell className="text-right tabular-nums text-xs">
+                    {formatCOP(p.monto_prestado - p.saldo)}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums text-xs font-semibold">
                     {formatCOP(p.saldo)}
                   </TableCell>
                   <TableCell className="hidden sm:table-cell text-right tabular-nums text-xs">
