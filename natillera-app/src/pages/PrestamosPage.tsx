@@ -5,6 +5,7 @@ import {
   ChevronDown,
   ChevronRight,
   Search,
+  EyeOff,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -24,34 +25,24 @@ import { api, type Deudor, type MatrizPrestamos, type Socio } from "@/lib/dashbo
 import { useApi } from "@/lib/dashboard/useApi";
 import { USA_SUPABASE } from "@/lib/dashboard/api";
 import { DetalladoPrestamosButton } from "@/components/dashboard/DetalladoPrestamosButton";
+import { DetallePrestamosSocio, type FilaSocio, type PrestamoDetalle } from "@/components/prestamos/DetallePrestamosSocio";
+import { CorregirMontoPrestamoModal, type PrestamoACorregir } from "@/components/prestamos/CorregirMontoPrestamoModal";
+import { PrestamosOcultosAviso, type SocioOculto } from "@/components/prestamos/PrestamosOcultosAviso";
 import { BotonQuitarSocio, RetiradosOcultos } from "@/components/dashboard/RetiradosOcultos";
 import { QuitarSocioModal } from "@/components/dashboard/QuitarSocioModal";
 
 type Orden = "saldo_desc" | "nombre";
 
-interface PrestamoDetalle {
-  prestamo_id: number;
-  monto_prestado: number;
-  saldo: number;
-  intereses_pagados: number;
-  fecha_desembolso: string | null;
-}
-
-interface FilaSocio {
-  socio_id: number;
-  socio: string;
-  prestamos: PrestamoDetalle[];
-  monto_prestado: number;
-  saldo: number;
-  intereses_pagados: number;
-  estado: "activo" | "cancelado";
-}
-
 // modoSocio: "Mis préstamos" del socio que entró. RLS ya le devuelve solo sus filas;
 // aquí se ocultan los controles pensados para revisar a todo el grupo.
 export function PrestamosPage({ onVolver, modoSocio = false }: { onVolver?: () => void; modoSocio?: boolean }) {
-  const deudoresQ = useApi(() => api.deudores(), []);
-  const matrizQ = useApi(() => api.matrizPrestamos(), []);
+  // El admin también trae los préstamos escondidos (para poder verlos y volver a mostrarlos).
+  const deudoresQ = useApi(() => api.deudores(!modoSocio), [modoSocio]);
+  const matrizQ = useApi(() => api.matrizPrestamos(!modoSocio), [modoSocio]);
+  const [verOcultos, setVerOcultos] = useState(false);
+  const [aCorregir, setACorregir] = useState<PrestamoACorregir | null>(null);
+  const [ocultando, setOcultando] = useState(false);
+  const [errorOcultar, setErrorOcultar] = useState<string | null>(null);
 
   const [busqueda, setBusqueda] = useState("");
   const [orden, setOrden] = useState<Orden>("saldo_desc");
@@ -67,7 +58,7 @@ export function PrestamosPage({ onVolver, modoSocio = false }: { onVolver?: () =
   const quitar = modoSocio ? undefined : (id: number) => setAQuitar(sociosQ.data?.find((x) => x.id === id) ?? null);
 
   const loading = deudoresQ.loading || matrizQ.loading;
-  const error = deudoresQ.error || matrizQ.error;
+  const error = deudoresQ.error || matrizQ.error || errorOcultar;
 
   function reload() {
     deudoresQ.reload();
@@ -93,6 +84,7 @@ export function PrestamosPage({ onVolver, modoSocio = false }: { onVolver?: () =
         saldo: d.saldo,
         intereses_pagados: d.intereses_pagados,
         fecha_desembolso: d.fecha_desembolso,
+        oculto: d.oculto === true,
       };
       const existente = porSocio.get(d.id);
       if (existente) {
@@ -100,6 +92,7 @@ export function PrestamosPage({ onVolver, modoSocio = false }: { onVolver?: () =
         existente.monto_prestado += detalle.monto_prestado;
         existente.saldo += detalle.saldo;
         existente.intereses_pagados += detalle.intereses_pagados;
+        existente.oculto ||= detalle.oculto === true;
       } else {
         porSocio.set(d.id, {
           socio_id: d.id,
@@ -109,6 +102,7 @@ export function PrestamosPage({ onVolver, modoSocio = false }: { onVolver?: () =
           saldo: detalle.saldo,
           intereses_pagados: detalle.intereses_pagados,
           estado: "activo",
+          oculto: detalle.oculto === true,
         });
       }
     }
@@ -118,9 +112,39 @@ export function PrestamosPage({ onVolver, modoSocio = false }: { onVolver?: () =
     return Array.from(porSocio.values());
   }, [deudoresQ.data]);
   const filas = useMemo(
-    () => todas.filter((f) => verRetirados || !retirados.has(f.socio_id)),
-    [todas, verRetirados, retirados],
+    () => todas.filter((f) => (verRetirados || !retirados.has(f.socio_id)) && (verOcultos || !f.oculto)),
+    [todas, verRetirados, retirados, verOcultos],
   );
+  const sociosOcultos: SocioOculto[] = todas
+    .filter((f) => f.oculto)
+    .map((f) => ({ socio_id: f.socio_id, socio: f.socio, prestamos: f.prestamos.length, saldo: f.saldo }));
+
+  async function cambiarOculto(socioId: number, nombre: string, oculto: boolean) {
+    if (oculto && !confirm(`¿Esconder los préstamos de ${nombre}? No se verán ni se contarán en ninguna parte hasta que los vuelvas a mostrar.`)) return;
+    setOcultando(true);
+    setErrorOcultar(null);
+    try {
+      await api.ocultarPrestamosSocio(socioId, oculto);
+      reload();
+    } catch (e) {
+      setErrorOcultar(e instanceof Error ? e.message : String(e));
+    } finally {
+      setOcultando(false);
+    }
+  }
+  const acciones = modoSocio
+    ? {}
+    : {
+        onCorregir: (fila: FilaSocio, p: PrestamoDetalle) =>
+          setACorregir({
+            prestamo_id: p.prestamo_id,
+            socio: fila.socio,
+            monto_prestado: p.monto_prestado,
+            abonado: p.monto_prestado - p.saldo,
+            fecha_desembolso: p.fecha_desembolso,
+          }),
+        onOcultar: (fila: FilaSocio) => !ocultando && void cambiarOculto(fila.socio_id, fila.socio, !fila.oculto),
+      };
   const filasRetirados = todas.filter((f) => retirados.has(f.socio_id));
 
   const filtradas = useMemo(() => {
@@ -134,9 +158,10 @@ export function PrestamosPage({ onVolver, modoSocio = false }: { onVolver?: () =
     return sorted;
   }, [filas, busqueda, orden]);
 
+  // Los totales nunca cuentan lo escondido, aunque se esté viendo.
   const tot = useMemo(
     () =>
-      filas.reduce(
+      filas.filter((f) => !f.oculto).reduce(
         (a, f) => ({
           total_prestado: a.total_prestado + f.monto_prestado,
           saldo_capital: a.saldo_capital + f.saldo,
@@ -236,6 +261,15 @@ export function PrestamosPage({ onVolver, modoSocio = false }: { onVolver?: () =
           </CardHeader>
           <CardContent className="space-y-3 max-sm:px-3">
             {!modoSocio && (
+              <PrestamosOcultosAviso
+                socios={sociosOcultos}
+                ver={verOcultos}
+                onVer={setVerOcultos}
+                ocupado={ocultando}
+                onMostrar={(id) => void cambiarOculto(id, sociosOcultos.find((x) => x.socio_id === id)?.socio ?? "", false)}
+              />
+            )}
+            {!modoSocio && (
               <RetiradosOcultos
                 n={filasRetirados.length}
                 ver={verRetirados}
@@ -282,6 +316,7 @@ export function PrestamosPage({ onVolver, modoSocio = false }: { onVolver?: () =
                   abierto={modoSocio || abiertos.has(f.socio_id)}
                   onToggle={() => toggle(f.socio_id)}
                   onQuitar={quitar}
+                  {...acciones}
                 />
               ))}
               {filtradas.length === 0 && (
@@ -317,6 +352,7 @@ export function PrestamosPage({ onVolver, modoSocio = false }: { onVolver?: () =
                     abierto={modoSocio || abiertos.has(f.socio_id)}
                     onToggle={() => toggle(f.socio_id)}
                     onQuitar={quitar}
+                    {...acciones}
                   />
                 ))}
                 {filtradas.length === 0 && (
@@ -335,6 +371,7 @@ export function PrestamosPage({ onVolver, modoSocio = false }: { onVolver?: () =
           </CardContent>
         </Card>
       )}
+      <CorregirMontoPrestamoModal prestamo={aCorregir} onClose={() => setACorregir(null)} onHecho={reload} />
       <QuitarSocioModal
         conservarAhorro
         socio={aQuitar}
@@ -385,12 +422,16 @@ function TarjetaSocio({
   abierto,
   onToggle,
   onQuitar,
+  onCorregir,
+  onOcultar,
 }: {
   fila: FilaSocio;
   matriz: MatrizPrestamos | null;
   abierto: boolean;
   onToggle: () => void;
   onQuitar?: (socioId: number) => void;
+  onCorregir?: (fila: FilaSocio, p: PrestamoDetalle) => void;
+  onOcultar?: (fila: FilaSocio) => void;
 }) {
   const estadoBadge = badgeEstado(fila.estado);
   return (
@@ -409,6 +450,7 @@ function TarjetaSocio({
               <ChevronRight className="mt-0.5 size-4 shrink-0 text-[var(--color-muted)]" />
             )}
             {fila.socio}
+            {fila.oculto && <EyeOff className="mt-0.5 size-3.5 shrink-0 text-[var(--color-warning)]" aria-label="escondido" />}
           </span>
           <Badge variant="secondary" className={`shrink-0 ${estadoBadge.clase}`}>
             {estadoBadge.label}
@@ -425,7 +467,12 @@ function TarjetaSocio({
       </button>
       {abierto && (
         <div className="border-t border-[var(--color-border)] bg-[var(--color-primary)]/5 p-3">
-          <Detalle fila={fila} matriz={matriz} />
+          <DetallePrestamosSocio
+            fila={fila}
+            matriz={matriz}
+            onCorregir={onCorregir && ((p) => onCorregir(fila, p))}
+            onOcultar={onOcultar}
+          />
           {onQuitar && (
             <button
               type="button"
@@ -447,12 +494,16 @@ function FilaExpansible({
   abierto,
   onToggle,
   onQuitar,
+  onCorregir,
+  onOcultar,
 }: {
   fila: FilaSocio;
   matriz: MatrizPrestamos | null;
   abierto: boolean;
   onToggle: () => void;
   onQuitar?: (socioId: number) => void;
+  onCorregir?: (fila: FilaSocio, p: PrestamoDetalle) => void;
+  onOcultar?: (fila: FilaSocio) => void;
 }) {
   const estadoBadge = badgeEstado(fila.estado);
 
@@ -469,6 +520,7 @@ function FilaExpansible({
         <TableCell className="font-medium text-xs">
           <span className="flex items-center gap-1">
             {fila.socio}
+            {fila.oculto && <EyeOff className="size-3.5 shrink-0 text-[var(--color-warning)]" aria-label="escondido" />}
             {onQuitar && <BotonQuitarSocio nombre={fila.socio} onClick={() => onQuitar(fila.socio_id)} />}
           </span>
         </TableCell>
@@ -494,135 +546,15 @@ function FilaExpansible({
       {abierto && (
         <TableRow>
           <TableCell colSpan={8} className="bg-[var(--color-primary)]/5 p-4">
-            <Detalle fila={fila} matriz={matriz} />
+            <DetallePrestamosSocio
+            fila={fila}
+            matriz={matriz}
+            onCorregir={onCorregir && ((p) => onCorregir(fila, p))}
+            onOcultar={onOcultar}
+          />
           </TableCell>
         </TableRow>
       )}
     </>
-  );
-}
-
-// En celular los encabezados del detalle pueden partirse en dos líneas y las celdas van más juntas.
-const TABLA_COMPACTA =
-  "[&_th]:h-auto [&_th]:py-1.5 [&_th]:text-xs [&_th]:whitespace-normal max-sm:[&_th]:px-1 max-sm:[&_td]:px-1";
-
-function Detalle({
-  fila,
-  matriz,
-}: {
-  fila: FilaSocio;
-  matriz: MatrizPrestamos | null;
-}) {
-  const socioMatriz = matriz?.socios.find((s) => s.socio_id === fila.socio_id);
-
-  return (
-    <div className="space-y-4">
-      {USA_SUPABASE && (
-        <div className="flex justify-end">
-          <DetalladoPrestamosButton
-            socio={{ id: fila.socio_id, nombre: fila.socio }}
-            etiqueta={`Detallado de ${fila.socio} en Excel`}
-          />
-        </div>
-      )}
-      {fila.prestamos.length > 1 && (
-        <div>
-          <div className="text-xs font-semibold text-[var(--color-muted)] uppercase tracking-wide mb-2">
-            Préstamos individuales ({fila.prestamos.length})
-          </div>
-          <Table className={TABLA_COMPACTA}>
-            <TableHeader>
-              <TableRow>
-                <TableHead><span className="max-sm:hidden">Préstamo </span>#</TableHead>
-                <TableHead className="hidden sm:table-cell">Desembolso</TableHead>
-                <TableHead className="text-right">Prestado</TableHead>
-                <TableHead className="text-right">Abonado</TableHead>
-                <TableHead className="text-right">Debe hoy</TableHead>
-                <TableHead className="hidden sm:table-cell text-right">Intereses pagados</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {fila.prestamos.map((p) => (
-                <TableRow key={p.prestamo_id}>
-                  <TableCell className="text-xs">#{p.prestamo_id}</TableCell>
-                  <TableCell className="hidden sm:table-cell text-xs">{p.fecha_desembolso ?? "—"}</TableCell>
-                  <TableCell className="text-right tabular-nums text-xs">
-                    {formatCOP(p.monto_prestado)}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums text-xs">
-                    {formatCOP(p.monto_prestado - p.saldo)}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums text-xs font-semibold">
-                    {formatCOP(p.saldo)}
-                  </TableCell>
-                  <TableCell className="hidden sm:table-cell text-right tabular-nums text-xs">
-                    {formatCOP(p.intereses_pagados)}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
-      )}
-
-      <div>
-        <div className="text-xs font-semibold text-[var(--color-muted)] uppercase tracking-wide mb-2">
-          Matriz mensual — {fila.socio}
-        </div>
-        {socioMatriz ? (
-          <Table className={TABLA_COMPACTA}>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Mes</TableHead>
-                <TableHead className="text-right">Abono capital</TableHead>
-                <TableHead className="text-right">Intereses pagados</TableHead>
-                <TableHead className="hidden sm:table-cell text-right">Total</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {matriz!.meses.map((m) => {
-                const c = socioMatriz.celdas[m.nombre] ?? {
-                  abono: 0,
-                  intereses: 0,
-                  total: 0,
-                };
-                if (c.abono === 0 && c.intereses === 0) return null;
-                return (
-                  <TableRow key={m.nombre}>
-                    <TableCell className="text-xs">{m.nombre}</TableCell>
-                    <TableCell className="text-right tabular-nums text-xs">
-                      {c.abono > 0 ? formatCOP(c.abono) : "—"}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums text-xs">
-                      {c.intereses > 0 ? formatCOP(c.intereses) : "—"}
-                    </TableCell>
-                    <TableCell className="hidden sm:table-cell text-right tabular-nums text-xs font-semibold">
-                      {formatCOP(c.total)}
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-              <TableRow className="bg-[var(--color-primary)]/5">
-                <TableCell className="text-xs font-semibold">TOTAL</TableCell>
-                <TableCell className="text-right tabular-nums text-xs font-semibold">
-                  {formatCOP(socioMatriz.totalAbono)}
-                </TableCell>
-                <TableCell className="text-right tabular-nums text-xs font-semibold">
-                  {formatCOP(socioMatriz.totalIntereses)}
-                </TableCell>
-                <TableCell className="hidden sm:table-cell text-right tabular-nums text-xs font-semibold">
-                  {formatCOP(socioMatriz.total)}
-                </TableCell>
-              </TableRow>
-            </TableBody>
-          </Table>
-        ) : (
-          <div className="text-xs text-[var(--color-muted)]">
-            Sin movimientos mensuales registrados.
-          </div>
-        )}
-      </div>
-
-    </div>
   );
 }

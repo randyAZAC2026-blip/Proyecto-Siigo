@@ -449,6 +449,15 @@ export interface MarcaValidacion {
 }
 
 /** Conceptos que se arman como matriz socio × mes desde las transacciones. */
+/** Resultado de natillera_corregir_monto_prestamo. */
+export interface ResultadoCorregirPrestamo {
+  ok: true;
+  prestamo_id: number;
+  monto_antes: number;
+  monto_despues: number;
+  saldo: number;
+}
+
 export type ConceptoMatriz = "RIFA_CHANCE" | "PRESTAMO" | "ABONO_PRESTAMO" | "INTERESES_PRESTAMO";
 
 /** Un pago dentro de una celda de Control de pagos (socio · concepto · mes). */
@@ -515,6 +524,8 @@ export interface Deudor {
   saldo: number;
   intereses_pagados: number;
   fecha_desembolso: string | null;
+  /** Préstamo escondido mientras se actualiza (no se cuenta en ninguna parte). */
+  oculto?: boolean;
 }
 
 export interface Moroso {
@@ -1002,6 +1013,9 @@ const apiHttp = {
   borrarCargoActividad: (_id: number): Promise<{ ok: true }> => soloNube(),
   ahorrosBloqueados: (): Promise<AhorroBloqueado[]> => soloNube(),
   prestamosActivos: (_ids: number[]): Promise<PrestamoActivo[]> => soloNube(),
+  ocultarPrestamosSocio: (_socioId: number, _oculto: boolean): Promise<{ prestamos: number }> => soloNube(),
+  corregirMontoPrestamo: (_prestamoId: number, _monto: number, _motivo?: string): Promise<ResultadoCorregirPrestamo> =>
+    soloNube(),
   movimientosParaDuplicados: (): Promise<MovimientoBanco[]> => soloNube(),
   borrarDuplicadosBanco: (_ids: number[]): Promise<{ borrados: number[]; omitidos: { id: number; motivo: string }[] }> =>
     soloNube(),
@@ -1019,7 +1033,7 @@ const apiHttp = {
   cambiarEstadoSocio: (_socioId: number, _estado: "activo" | "inactivo"): Promise<{ ok: true }> => soloNube(),
   marcarValidacion: (_socioId: number, _marca: MarcaValidacion, _marcar: boolean): Promise<{ ok: true }> =>
     soloNube(),
-  matrizPrestamos: () => get<MatrizPrestamos>("/api/matriz-prestamos"),
+  matrizPrestamos: (_conOcultos?: boolean) => get<MatrizPrestamos>("/api/matriz-prestamos"),
   moraIntereses: (detalle = false) =>
     get<MoraReporte>(`/api/mora-intereses${detalle ? "?detalle=true" : ""}`),
   moraAhorros: (detalle = false) =>
@@ -1027,7 +1041,7 @@ const apiHttp = {
   liquidacion: () => get<Liquidacion[]>("/api/liquidacion"),
   bancos: () => get<Banco[]>("/api/bancos"),
   ahorrosPorPeriodo: () => get<PeriodoResumen[]>("/api/ahorros-por-periodo"),
-  deudores: () => get<Deudor[]>("/api/deudores"),
+  deudores: (_conOcultos?: boolean) => get<Deudor[]>("/api/deudores"),
   morosos: (dias = 60) => get<Moroso[]>(`/api/morosos?dias=${dias}`),
   health: () => get<{ ok: boolean; db: string }>("/api/health"),
 

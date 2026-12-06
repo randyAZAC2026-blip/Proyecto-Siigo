@@ -17,6 +17,7 @@ import type {
   InteresPendiente,
   PrestamoActivo,
   ResultadoEliminarPagoPrestamo,
+  ResultadoCorregirPrestamo,
   Resumen,
   Socio,
   ConceptoMatriz,
@@ -264,16 +265,39 @@ async function ahorrosPorPeriodo(): Promise<PeriodoResumen[]> {
   });
 }
 
-async function deudores(): Promise<Deudor[]> {
-  const prestamos = await q<any[]>(
-    supabase
-      .from("prestamos")
-      // prestamos tiene dos relaciones con socios (deudor y responsable):
-      // hay que decir cuál, o PostgREST responde "more than one relationship".
-      .select("id, socio_id, monto_prestado, fecha_desembolso, socios!prestamos_socio_id_fkey(nombre)")
-      .eq("estado", "activo")
-      .gt("monto_prestado", 0),
+/**
+ * Préstamos escondidos mientras se actualizan (prestamos.oculto) y las
+ * transacciones unidas a ellos (el desembolso y sus abonos/intereses). Antes
+ * de correr supabase-ocultar-corregir-prestamos.sql la columna no existe: no
+ * hay ocultos.
+ */
+async function prestamosOcultos(): Promise<{ prestamos: Set<number>; tx: Set<number> }> {
+  const { data, error } = await supabase.from("prestamos").select("id, transaccion_id").eq("oculto", true);
+  if (error || !data?.length) return { prestamos: new Set(), tx: new Set() };
+  const filas = data as { id: number; transaccion_id: number | null }[];
+  const ids = filas.map((p) => p.id);
+  const abonos = await todasLasFilas<{ transaccion_id: number | null }>((desde, hasta) =>
+    supabase.from("abonos_prestamos").select("transaccion_id").in("prestamo_id", ids).order("id").range(desde, hasta),
   );
+  const tx = new Set<number>();
+  for (const f of [...filas, ...abonos]) if (f.transaccion_id != null) tx.add(f.transaccion_id);
+  return { prestamos: new Set(ids), tx };
+}
+
+async function deudores(conOcultos = false): Promise<Deudor[]> {
+  const [todos, ocultos] = await Promise.all([
+    q<any[]>(
+      supabase
+        .from("prestamos")
+        // prestamos tiene dos relaciones con socios (deudor y responsable):
+        // hay que decir cuál, o PostgREST responde "more than one relationship".
+        .select("id, socio_id, monto_prestado, fecha_desembolso, socios!prestamos_socio_id_fkey(nombre)")
+        .eq("estado", "activo")
+        .gt("monto_prestado", 0),
+    ),
+    prestamosOcultos(),
+  ]);
+  const prestamos = conOcultos ? todos : todos.filter((p) => !ocultos.prestamos.has(p.id));
   const abonos = await q<any[]>(
     supabase.from("abonos_prestamos").select("prestamo_id, capital_pagado, intereses_pagados"),
   );
@@ -295,6 +319,7 @@ async function deudores(): Promise<Deudor[]> {
         saldo: p.monto_prestado - acc.capital,
         intereses_pagados: acc.intereses,
         fecha_desembolso: p.fecha_desembolso,
+        oculto: ocultos.prestamos.has(p.id),
       };
     })
     .sort((a, b) => b.saldo - a.saldo);
@@ -415,8 +440,10 @@ async function resumen(): Promise<Resumen> {
   // Préstamos sin abono reciente: para cada activo, traer MAX(fecha_abono) y filtrar en JS.
   // Un solo query a abonos_prestamos agrupado por prestamo_id es la forma más barata.
   let prestamos_sin_abono_reciente = 0;
-  if (prestamosActivos.length > 0) {
-    const ids = prestamosActivos.map((p) => p.id);
+  const ocultos = await prestamosOcultos();
+  const prestamosVisibles = prestamosActivos.filter((p) => !ocultos.prestamos.has(p.id));
+  if (prestamosVisibles.length > 0) {
+    const ids = prestamosVisibles.map((p) => p.id);
     const abonos = await q<any[]>(
       supabase
         .from("abonos_prestamos")
@@ -429,7 +456,7 @@ async function resumen(): Promise<Resumen> {
       if (!prev || a.fecha_abono > prev) ultimoAbono.set(a.prestamo_id, a.fecha_abono);
     }
     const limite = hace30DiasISO();
-    prestamos_sin_abono_reciente = prestamosActivos.filter((p) => {
+    prestamos_sin_abono_reciente = prestamosVisibles.filter((p) => {
       const ultimo = ultimoAbono.get(p.id) ?? p.fecha_desembolso;
       return ultimo < limite;
     }).length;
@@ -503,18 +530,21 @@ async function matrizActividades(): Promise<Matriz> {
  */
 async function matrizConcepto(concepto: ConceptoMatriz): Promise<Matriz> {
   requireSupabaseEnv();
-  type Fila = { socio_id: number; periodo_id: number | null; valor: number; socios: { nombre: string; tipo: string } | null };
-  const [ps, pagos] = await Promise.all([
+  type Fila = { id: number; socio_id: number; periodo_id: number | null; valor: number; socios: { nombre: string; tipo: string } | null };
+  const [ps, todos, ocultos] = await Promise.all([
     q<{ id: number; nombre: string; orden: number }[]>(supabase.from("periodos").select("id, nombre, orden").order("orden")),
     todasLasFilas<Fila>((desde, hasta) =>
       supabase
         .from("transacciones")
-        .select("socio_id, periodo_id, valor, socios(nombre, tipo)")
+        .select("id, socio_id, periodo_id, valor, socios(nombre, tipo)")
         .eq("concepto", concepto)
         .order("id")
         .range(desde, hasta),
     ),
+    concepto === "RIFA_CHANCE" ? Promise.resolve(null) : prestamosOcultos(),
   ]);
+  // Lo de préstamos escondidos no sale en Control de pagos.
+  const pagos = ocultos ? todos.filter((t) => !ocultos.tx.has(t.id)) : todos;
   const periodo = new Map(ps.map((p) => [p.id, p]));
   const suma = new Map<string, { socio_id: number; nombre: string; periodo: string; orden_periodo: number; valor: number }>();
   for (const t of pagos) {
@@ -746,6 +776,33 @@ async function eliminarPagoPrestamo(transaccionId: number, motivo?: string): Pro
   return data as ResultadoEliminarPagoPrestamo;
 }
 
+const FALTA_SQL_OCULTAR = "Falta correr en Supabase el archivo supabase-ocultar-corregir-prestamos.sql.";
+
+/** Esconde (o vuelve a mostrar) todos los préstamos de un socio. */
+async function ocultarPrestamosSocio(socioId: number, oculto: boolean): Promise<{ prestamos: number }> {
+  requireSupabaseEnv();
+  const { data, error } = await supabase.from("prestamos").update({ oculto }).eq("socio_id", socioId).select("id");
+  if (error) throw new Error(/oculto/.test(error.message) ? FALTA_SQL_OCULTAR : error.message);
+  return { prestamos: data?.length ?? 0 };
+}
+
+/** Corrige el valor de un préstamo mal digitado (natillera_corregir_monto_prestamo). */
+async function corregirMontoPrestamo(prestamoId: number, monto: number, motivo?: string): Promise<ResultadoCorregirPrestamo> {
+  requireSupabaseEnv();
+  const { data, error } = await supabase.rpc("natillera_corregir_monto_prestamo", {
+    p_prestamo_id: prestamoId,
+    p_monto: monto,
+    p_motivo: motivo?.trim() ? motivo.trim() : null,
+  });
+  if (error) {
+    if (/natillera_corregir_monto_prestamo/.test(error.message) && /(find|exist)/i.test(error.message)) {
+      throw new Error(FALTA_SQL_OCULTAR);
+    }
+    throw new Error(error.message);
+  }
+  return data as ResultadoCorregirPrestamo;
+}
+
 /**
  * Reparte, mueve, corrige o quita un pago (natillera_repartir_pago). La 1ª
  * línea se queda con el pago; las demás crean pagos nuevos; sin líneas lo quita.
@@ -975,15 +1032,17 @@ function armarMatriz(filas: any[]): Matriz {
   };
 }
 
-async function matrizPrestamos(): Promise<MatrizPrestamos> {
-  const [ps, abonos] = await Promise.all([
+async function matrizPrestamos(conOcultos = false): Promise<MatrizPrestamos> {
+  const [ps, todos, ocultos] = await Promise.all([
     q<any[]>(supabase.from("periodos").select("id, nombre, orden").order("orden")),
     q<any[]>(
       supabase
         .from("abonos_prestamos")
-        .select("socio_id, capital_pagado, intereses_pagados, fecha_abono, transaccion_id, socios(nombre)"),
+        .select("prestamo_id, socio_id, capital_pagado, intereses_pagados, fecha_abono, transaccion_id, socios(nombre)"),
     ),
+    prestamosOcultos(),
   ]);
+  const abonos = conOcultos ? todos : todos.filter((a) => !ocultos.prestamos.has(a.prestamo_id));
   // Necesitamos el periodo_id de la transacción. Simplificación: por fecha del abono.
   // Aproximación: usar mes/año contra periodos.orden si el nombre incluye ese mes.
   // Solo las transacciones de estos abonos: traer todas pasaba el tope de
@@ -1430,17 +1489,19 @@ async function borrarDuplicadosBanco(ids: number[]) {
 async function prestamosActivos(ids: number[]): Promise<PrestamoActivo[]> {
   requireSupabaseEnv();
   if (ids.length === 0) return [];
-  const filas = await q<
-    { id: number; socio_id: number; fecha_desembolso: string | null; monto_prestado: number; saldo_pendiente: number }[]
-  >(
-    supabase
-      .from("prestamos")
-      .select("id, socio_id, fecha_desembolso, monto_prestado, saldo_pendiente")
-      .eq("estado", "activo")
-      .in("socio_id", ids)
-      .order("fecha_desembolso", { ascending: true })
-      .order("id", { ascending: true }),
-  );
+  const [todas, ocultos] = await Promise.all([
+    q<{ id: number; socio_id: number; fecha_desembolso: string | null; monto_prestado: number; saldo_pendiente: number }[]>(
+      supabase
+        .from("prestamos")
+        .select("id, socio_id, fecha_desembolso, monto_prestado, saldo_pendiente")
+        .eq("estado", "activo")
+        .in("socio_id", ids)
+        .order("fecha_desembolso", { ascending: true })
+        .order("id", { ascending: true }),
+    ),
+    prestamosOcultos(),
+  ]);
+  const filas = todas.filter((f) => !ocultos.prestamos.has(f.id));
   return filas.map((f) => ({
     id: f.id,
     socio_id: f.socio_id,
@@ -1482,7 +1543,7 @@ async function detalladoPrestamos(socioId?: number | null): Promise<PrestamoDeta
     deudor: { nombre: string } | null;
     responsable: { nombre: string } | null;
   };
-  const prestamos = await todasLasFilas<FilaPrestamo>((desde, hasta) => {
+  const [todosPrestamos, ocultos] = await Promise.all([todasLasFilas<FilaPrestamo>((desde, hasta) => {
     // prestamos tiene dos relaciones con socios: se nombra cada una.
     let q2 = supabase
       .from("prestamos")
@@ -1495,7 +1556,9 @@ async function detalladoPrestamos(socioId?: number | null): Promise<PrestamoDeta
       .range(desde, hasta);
     if (socioId != null) q2 = q2.eq("socio_id", socioId);
     return q2;
-  });
+  }), prestamosOcultos()]);
+  // Los préstamos escondidos no salen en estado de cuenta, recibo ni Excel.
+  const prestamos = todosPrestamos.filter((p) => !ocultos.prestamos.has(p.id));
   if (prestamos.length === 0) return [];
   const ids = prestamos.map((p) => p.id);
   const txIds = prestamos.map((p) => p.transaccion_id).filter((id): id is number => id != null);
@@ -2343,6 +2406,8 @@ export const apiSupabase = {
   marcarCargoActividad,
   borrarCargoActividad,
   prestamosActivos,
+  ocultarPrestamosSocio,
+  corregirMontoPrestamo,
   movimientosParaDuplicados,
   borrarDuplicadosBanco,
   ahorrosBloqueados,
