@@ -9,6 +9,7 @@ import {
   Landmark,
   PiggyBank,
   Receipt,
+  ReceiptText,
   Sparkles,
   Ticket,
   UserPlus,
@@ -27,6 +28,7 @@ export type Vista =
   | "referidos"
   | "mora-intereses"
   | "liquidacion"
+  | "liquidacion-prestamos"
   | "simulador"
   | "banco"
   | "actividades"
@@ -76,6 +78,7 @@ export const GRUPOS_ADMIN: Grupo[] = [
       { key: "socios", label: "Socios y aportes", Icon: Users },
       { key: "estado", label: "Estado de cuenta", Icon: FileText },
       { key: "liquidacion", label: "Liquidación", Icon: Wallet },
+      { key: "liquidacion-prestamos", label: "Liquidación de préstamos", corto: "Liq. préstamos", Icon: ReceiptText },
       { key: "simulador", label: "Simulador de cierre", Icon: Calculator },
     ],
   },

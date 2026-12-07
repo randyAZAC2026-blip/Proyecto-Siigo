@@ -630,6 +630,19 @@ async function matrizInteresesPendientes(): Promise<Matriz> {
   return { ...m, meses: ps.map((p) => ({ nombre: p.nombre, orden: p.orden })) };
 }
 
+/** Total de intereses pendientes registrados (sin pagar) por socio. Sin la tabla aún, vacío. */
+async function interesesPendientesPorSocio(): Promise<Map<number, number>> {
+  requireSupabaseEnv();
+  const { data, error } = await supabase.from("intereses_pendientes").select("socio_id, valor").eq("estado", "pendiente");
+  if (error) {
+    if (faltaTablaIP(error.message)) return new Map();
+    throw new Error(error.message);
+  }
+  const m = new Map<number, number>();
+  for (const f of (data ?? []) as { socio_id: number; valor: number }[]) m.set(f.socio_id, (m.get(f.socio_id) ?? 0) + Number(f.valor));
+  return m;
+}
+
 async function interesesPendientesDeCelda(socioId: number, periodoId: number): Promise<InteresPendiente[]> {
   requireSupabaseEnv();
   const { data, error } = await supabase
@@ -2397,6 +2410,7 @@ export const apiSupabase = {
   eliminarPagoPrestamo,
   matrizInteresesPendientes,
   interesesPendientesDeCelda,
+  interesesPendientesPorSocio,
   crearInteresPendiente,
   marcarInteresPendiente,
   borrarInteresPendiente,

@@ -995,6 +995,7 @@ const apiHttp = {
   repartirPago: (_id: number, _lineas: LineaReparto[]): Promise<{ ok: true; transacciones: number[] }> => soloNube(),
   eliminarPagoPrestamo: (_transaccionId: number, _motivo?: string): Promise<ResultadoEliminarPagoPrestamo> => soloNube(),
   matrizInteresesPendientes: (): Promise<Matriz> => soloNube(),
+  interesesPendientesPorSocio: (): Promise<Map<number, number>> => soloNube(),
   interesesPendientesDeCelda: (_socioId: number, _periodoId: number): Promise<InteresPendiente[]> => soloNube(),
   crearInteresPendiente: (_d: {
     socio_id: number;
