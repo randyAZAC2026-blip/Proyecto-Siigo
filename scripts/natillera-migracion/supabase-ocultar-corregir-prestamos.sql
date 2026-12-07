@@ -4,10 +4,9 @@
 -- 1) Columna prestamos.oculto: un préstamo oculto no se ve ni se cuenta en
 --    Préstamos, Control de pagos, Estado de cuenta, saldos de socios ni
 --    Liquidación (Banco y Panel no cambian: esa plata sí salió del banco).
---    Se ocultan todos los de Randy Hernandez (94) y Ana Karina Hernandez
---    (1000) mientras se actualizan. Para volver a mostrarlos: Préstamos →
---    "Ver ocultos" → "Mostrar préstamos", o
---      UPDATE prestamos SET oculto = false WHERE socio_id IN (94, 1000);
+--    Este archivo NO esconde ningún préstamo: se esconden desde la app
+--    (Préstamos → socio → "Esconder sus préstamos") y se vuelven a mostrar
+--    con "Ver escondidos" → "Mostrar préstamos".
 -- 2) natillera_corregir_monto_prestamo(prestamo, monto, motivo): corrige el
 --    valor de un préstamo que no está unido al banco; recalcula saldo y
 --    estado, ajusta su transacción y deja constancia (CORRECCION_PRESTAMO).
@@ -19,8 +18,6 @@
 BEGIN;
 
 ALTER TABLE public.prestamos ADD COLUMN IF NOT EXISTS oculto boolean NOT NULL DEFAULT false;
-
-UPDATE public.prestamos SET oculto = true WHERE socio_id IN (94, 1000) AND NOT oculto;
 
 CREATE OR REPLACE VIEW public.vw_saldo_por_socio WITH (security_invoker = true) AS
  SELECT s.id,
