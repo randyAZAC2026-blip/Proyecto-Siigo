@@ -14,9 +14,10 @@
 --     la unión se reparte igual entre las líneas. Para cambiar el total hay
 --     que quitarlo del banco primero.
 --   · Rifa chance y Actividades tienen boletas: se reparte el mismo total, sin
---     cambiar de mes. La 1ª línea conserva la boleta del pago; cada socio
---     nuevo usa su boleta sin pagar de esa actividad o se le crea una (en la
---     rifa, cada línea debe ser múltiplo del valor de la boleta).
+--     cambiar de mes. Si el pago tiene varias boletas, se reparten entre las
+--     líneas según el valor (cada línea, múltiplo del valor de la boleta):
+--     no se quedan todas en la primera. Con una sola boleta, esa se queda en
+--     la primera línea y cada socio nuevo usa una sin pagar o se le crea una.
 --   · Queda constancia en el historial (movimientos).
 -- Ejecutar en Supabase → SQL Editor (todo el archivo).
 -- ============================================================
@@ -49,6 +50,9 @@ DECLARE
   v_bol       bigint;
   v_numero    int;
   v_ancho     int;
+  v_pool      bigint[];
+  v_need      int;
+  v_i         int;
 BEGIN
   IF NOT public.natillera_puede_escribir() THEN
     RAISE EXCEPTION 'Sin permiso para corregir pagos' USING ERRCODE = '42501';
@@ -162,10 +166,10 @@ BEGIN
     END IF;
     v_ids := v_ids || v_tx_id;
 
-    -- Boletas: la 1ª línea conserva las del pago (pasan a su socio); cada
-    -- línea nueva usa una boleta sin pagar de su socio en esa actividad o
-    -- crea una con el número siguiente.
-    IF v_nbol > 0 THEN
+    -- Una sola boleta (o sin precio): la primera línea se queda con las del
+    -- pago y cada línea nueva toma una sin pagar o se crea. Varias boletas
+    -- con precio se reparten después del ciclo, para no dejarlas todas aquí.
+    IF v_nbol > 0 AND NOT (v_n > 1 AND v_nbol > 1 AND v_vb > 0) THEN
       IF v_k = 0 THEN
         UPDATE public.actividad_boletas SET socio_id = v_socio WHERE transaccion_id = v_tx.id;
       ELSE
@@ -185,6 +189,50 @@ BEGIN
       END IF;
     END IF;
   END LOOP;
+
+  -- Varias boletas de la misma actividad: cada línea se lleva valor/precio
+  -- boletas. Las que sobran vuelven a quedar sin pagar (antes se quedaban
+  -- todas en la primera línea y además se creaba una de más).
+  IF v_n > 1 AND v_nbol > 1 AND v_vb > 0 THEN
+    SELECT COALESCE(array_agg(id ORDER BY numero), '{}') INTO v_pool
+      FROM public.actividad_boletas WHERE transaccion_id = v_tx.id;
+    FOR v_k IN 0 .. v_n - 1 LOOP
+      v_linea := p_lineas -> v_k;
+      v_socio := (v_linea->>'socio_id')::bigint;
+      v_valor := (v_linea->>'valor')::bigint;
+      v_tx_id := v_ids[v_k + 1];
+      v_need  := v_valor / v_vb;
+      FOR v_i IN 1 .. v_need LOOP
+        IF COALESCE(cardinality(v_pool), 0) > 0 THEN
+          v_bol := v_pool[1];
+          v_pool := CASE WHEN cardinality(v_pool) > 1 THEN v_pool[2:cardinality(v_pool)] ELSE '{}'::bigint[] END;
+          UPDATE public.actividad_boletas
+             SET socio_id = v_socio, transaccion_id = v_tx_id, pagada = true, fecha_pago = v_tx.fecha_pago
+           WHERE id = v_bol;
+        ELSE
+          SELECT id INTO v_bol FROM public.actividad_boletas
+           WHERE actividad_id = v_act AND socio_id = v_socio AND NOT pagada
+           ORDER BY numero LIMIT 1;
+          IF v_bol IS NOT NULL THEN
+            UPDATE public.actividad_boletas
+               SET pagada = true, fecha_pago = v_tx.fecha_pago, transaccion_id = v_tx_id
+             WHERE id = v_bol;
+          ELSE
+            SELECT COALESCE(max(NULLIF(regexp_replace(numero, '\D', '', 'g'), '')::int), 0), COALESCE(max(length(numero)), 3)
+              INTO v_numero, v_ancho FROM public.actividad_boletas WHERE actividad_id = v_act;
+            INSERT INTO public.actividad_boletas (actividad_id, numero, socio_id, pagada, fecha_pago, transaccion_id, notas)
+            VALUES (v_act, lpad((v_numero + 1)::text, greatest(v_ancho, 3), '0'), v_socio, true, v_tx.fecha_pago, v_tx_id,
+                    'Aportó $' || replace(to_char(v_valor, 'FM999G999G999'), ',', '.'));
+          END IF;
+        END IF;
+      END LOOP;
+    END LOOP;
+    IF COALESCE(cardinality(v_pool), 0) > 0 THEN
+      UPDATE public.actividad_boletas
+         SET pagada = false, fecha_pago = NULL, transaccion_id = NULL
+       WHERE id = ANY (v_pool);
+    END IF;
+  END IF;
 
   INSERT INTO public.movimientos (socio_id, transaccion_id, tipo, concepto, valor, fecha, metadata)
   VALUES (v_tx.socio_id, v_tx.id, 'ingreso', 'CORRECCION_PAGO', 0, current_date,

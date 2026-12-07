@@ -4,6 +4,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatCOP } from "@/lib/natillera/format";
 import {
+  celdaPendiente,
   totalConcepto,
   totalFila,
   totalMes,
@@ -54,7 +55,7 @@ export function MatrizControl({
   const celda = (f: FilaControl, mes: string, c: ColumnaControl, i: number) => {
     const v = valorDe(f, c.concepto, mes);
     const b = bloqueadoDe?.(f.socio_id, c.concepto, mes) ?? 0;
-    const pendiente = v === 0 && b === 0 && !!c.pendienteSiVacia;
+    const pendiente = celdaPendiente(v, b, !!c.pendienteSiVacia);
     const clases = `${i === 0 ? borde : ""} px-0.5 text-right text-[10.5px] tabular-nums ${v > 0 ? c.tono : pendiente ? PENDIENTE : ""}`;
     // Con valor: ver/corregir sus pagos. Vacía: registrar, si el concepto lo permite.
     if (v === 0 && b === 0 && !c.registrable) {

@@ -70,6 +70,7 @@ import type {
   AporteActividad,
 } from "./api";
 import { CONCEPTOS_VALIDACION, type ConceptoValidacion } from "./api";
+import { acumularMatriz } from "@/lib/natillera/controlPagos";
 import { periodoPorCorte } from "./periodos";
 import type { MovimientoBanco } from "@/lib/natillera/duplicadosBanco";
 
@@ -479,15 +480,17 @@ async function resumen(): Promise<Resumen> {
 }
 
 async function matrizAhorro(): Promise<Matriz> {
-  const filas = await q<any[]>(
-    supabase.from("vw_matriz_ahorro").select("*").order("orden_periodo"),
+  // La vista es socio × mes. Sin paginar, el tope de 1000 filas de la API
+  // recorta socios cuando hay más de ~80.
+  const filas = await todasLasFilas<Parameters<typeof acumularMatriz>[0][number]>((desde, hasta) =>
+    supabase.from("vw_matriz_ahorro").select("*").order("orden_periodo").order("socio_id").range(desde, hasta),
   );
   return armarMatriz(filas);
 }
 
 async function matrizActividades(): Promise<Matriz> {
-  const filas = await q<any[]>(
-    supabase.from("vw_matriz_actividades").select("*").order("orden_periodo"),
+  const filas = await todasLasFilas<Parameters<typeof acumularMatriz>[0][number]>((desde, hasta) =>
+    supabase.from("vw_matriz_actividades").select("*").order("orden_periodo").order("socio_id").range(desde, hasta),
   );
   return armarMatriz(filas);
 }
@@ -769,27 +772,8 @@ async function marcarValidacion(socioId: number, m: MarcaValidacion, marcar: boo
   return { ok: true as const };
 }
 
-function armarMatriz(filas: any[]): Matriz {
-  const mesesMap = new Map<string, number>();
-  const socios = new Map<number, { socio_id: number; nombre: string; total: number; celdas: Record<string, number> }>();
-  for (const f of filas) {
-    if (!mesesMap.has(f.periodo)) mesesMap.set(f.periodo, f.orden_periodo);
-    const s = socios.get(f.socio_id) ?? {
-      socio_id: f.socio_id,
-      nombre: f.nombre,
-      total: 0,
-      celdas: {} as Record<string, number>,
-    };
-    s.celdas[f.periodo] = f.valor ?? 0;
-    s.total += f.valor ?? 0;
-    socios.set(f.socio_id, s);
-  }
-  return {
-    meses: Array.from(mesesMap.entries())
-      .map(([nombre, orden]) => ({ nombre, orden }))
-      .sort((a, b) => a.orden - b.orden),
-    socios: Array.from(socios.values()).sort((a, b) => a.nombre.localeCompare(b.nombre)),
-  };
+function armarMatriz(filas: Parameters<typeof acumularMatriz>[0]): Matriz {
+  return acumularMatriz(filas);
 }
 
 async function matrizPrestamos(): Promise<MatrizPrestamos> {
@@ -925,7 +909,16 @@ async function moraAhorros(_detalle = false): Promise<MoraAhorroReporte> {
 
 // -------------------- morosos --------------------
 
+function fechaLocal(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
 async function morosos(dias = 60): Promise<Moroso[]> {
+  const corte = new Date();
+  corte.setDate(corte.getDate() - dias);
+  // Fecha local: toISOString() es UTC y en Colombia, después de las 7 p. m.,
+  // el corte quedaba un día adelante.
+  const corteStr = fechaLocal(corte);
   const [ss, ts] = await Promise.all([
     q<any[]>(
       supabase
@@ -934,11 +927,9 @@ async function morosos(dias = 60): Promise<Moroso[]> {
         .eq("tipo", "persona")
         .eq("estado", "activo"),
     ),
-    q<any[]>(
-      supabase
-        .from("transacciones")
-        .select("*")
-        .eq("concepto", "AHORRO"),
+    // Sin paginar, la API devuelve solo 1000 pagos y se pierde el último aporte.
+    todasLasFilas<{ socio_id: number; fecha_pago: string | null; bloqueado?: boolean }>((desde, hasta) =>
+      supabase.from("transacciones").select("*").eq("concepto", "AHORRO").order("id").range(desde, hasta),
     ),
   ]);
   const ultimoPorSocio = new Map<number, string>();
@@ -947,9 +938,6 @@ async function morosos(dias = 60): Promise<Moroso[]> {
     const prev = ultimoPorSocio.get(t.socio_id);
     if (!prev || t.fecha_pago > prev) ultimoPorSocio.set(t.socio_id, t.fecha_pago);
   }
-  const corte = new Date();
-  corte.setDate(corte.getDate() - dias);
-  const corteStr = corte.toISOString().slice(0, 10);
   return ss
     .filter((s) => {
       const u = ultimoPorSocio.get(s.id);

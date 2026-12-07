@@ -1,6 +1,16 @@
 import type { Matriz } from "@/lib/dashboard/api";
 import type { HojaExcel } from "@/lib/informes/excel";
 
+/**
+ * Pesos enteros. PostgREST manda `numeric`/`bigint` como texto ("100000"):
+ * si se suman con `+`, JavaScript los concatena y el total queda inflado.
+ */
+export function pesos(valor: unknown): number {
+  if (valor == null || valor === "") return 0;
+  const n = typeof valor === "number" ? valor : Number(valor);
+  return Number.isFinite(n) ? Math.round(n) : 0;
+}
+
 /** Una columna dentro de cada mes (p. ej. A = ahorro, R = rifa chance). */
 export interface ColumnaControl {
   /** Concepto de la transacción (AHORRO, RIFA_CHANCE…). */
@@ -28,11 +38,50 @@ export interface FilaControl {
 export const mesLargo = (n: string) => n.charAt(0) + n.slice(1).toLowerCase();
 
 /** Valor de un socio en un concepto y mes (0 si no pagó). */
-export const valorDe = (f: FilaControl, concepto: string, mes: string) => f.valores[concepto]?.[mes] || 0;
+export const valorDe = (f: FilaControl, concepto: string, mes: string) => pesos(f.valores[concepto]?.[mes]);
 
 /** Total de la fila en un concepto (todos los meses). */
 export const totalFila = (f: FilaControl, concepto: string) =>
-  Object.values(f.valores[concepto] ?? {}).reduce((t, v) => t + (v || 0), 0);
+  Object.values(f.valores[concepto] ?? {}).reduce((t, v) => t + pesos(v), 0);
+
+/** Celda naranja: el concepto se espera y no hay pago ni ahorro bloqueado. */
+export function celdaPendiente(valor: unknown, bloqueado: unknown, pendienteSiVacia = false): boolean {
+  return pesos(valor) === 0 && pesos(bloqueado) === 0 && pendienteSiVacia;
+}
+
+/**
+ * Parte un monto en dos enteros que suman lo mismo. El peso sobrante de un
+ * valor impar se queda en la primera parte (la línea original).
+ */
+export function partirMonto(valor: number): { queda: number; nuevo: number } {
+  const v = pesos(valor);
+  const nuevo = Math.floor(v / 2);
+  return { queda: v - nuevo, nuevo };
+}
+
+/**
+ * Arma la matriz socio × mes. Suma filas repetidas del mismo mes y convierte
+ * cada valor a pesos (la vista de Supabase los entrega como texto).
+ */
+export function acumularMatriz(
+  filas: { socio_id: number; nombre: string; periodo: string; orden_periodo: number | string; valor: unknown }[],
+): Matriz {
+  const mesesMap = new Map<string, number>();
+  const socios = new Map<number, { socio_id: number; nombre: string; total: number; celdas: Record<string, number> }>();
+  for (const f of filas) {
+    if (!f.periodo) continue;
+    if (!mesesMap.has(f.periodo)) mesesMap.set(f.periodo, pesos(f.orden_periodo));
+    const valor = pesos(f.valor);
+    const s = socios.get(f.socio_id) ?? { socio_id: f.socio_id, nombre: f.nombre, total: 0, celdas: {} };
+    s.celdas[f.periodo] = (s.celdas[f.periodo] ?? 0) + valor;
+    s.total += valor;
+    socios.set(f.socio_id, s);
+  }
+  return {
+    meses: [...mesesMap.entries()].map(([nombre, orden]) => ({ nombre, orden })).sort((a, b) => a.orden - b.orden),
+    socios: [...socios.values()].sort((a, b) => a.nombre.localeCompare(b.nombre, "es")),
+  };
+}
 
 /** Total de la columna: un concepto en un mes, todos los socios. */
 export const totalMes = (filas: FilaControl[], concepto: string, mes: string) =>
