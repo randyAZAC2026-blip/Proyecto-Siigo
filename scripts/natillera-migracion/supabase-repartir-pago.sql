@@ -53,6 +53,7 @@ DECLARE
   v_pool      bigint[];
   v_need      int;
   v_i         int;
+  v_pos       int;
 BEGIN
   IF NOT public.natillera_puede_escribir() THEN
     RAISE EXCEPTION 'Sin permiso para corregir pagos' USING ERRCODE = '42501';
@@ -196,6 +197,9 @@ BEGIN
   IF v_n > 1 AND v_nbol > 1 AND v_vb > 0 THEN
     SELECT COALESCE(array_agg(id ORDER BY numero), '{}') INTO v_pool
       FROM public.actividad_boletas WHERE transaccion_id = v_tx.id;
+    -- No se recorta el arreglo: en Postgres un slice conserva el índice
+    -- inferior y v_pool[1] quedaría nulo a partir de la segunda boleta.
+    v_pos := 1;
     FOR v_k IN 0 .. v_n - 1 LOOP
       v_linea := p_lineas -> v_k;
       v_socio := (v_linea->>'socio_id')::bigint;
@@ -203,9 +207,9 @@ BEGIN
       v_tx_id := v_ids[v_k + 1];
       v_need  := v_valor / v_vb;
       FOR v_i IN 1 .. v_need LOOP
-        IF COALESCE(cardinality(v_pool), 0) > 0 THEN
-          v_bol := v_pool[1];
-          v_pool := CASE WHEN cardinality(v_pool) > 1 THEN v_pool[2:cardinality(v_pool)] ELSE '{}'::bigint[] END;
+        IF v_pos <= COALESCE(cardinality(v_pool), 0) THEN
+          v_bol := v_pool[v_pos];
+          v_pos := v_pos + 1;
           UPDATE public.actividad_boletas
              SET socio_id = v_socio, transaccion_id = v_tx_id, pagada = true, fecha_pago = v_tx.fecha_pago
            WHERE id = v_bol;
@@ -227,10 +231,10 @@ BEGIN
         END IF;
       END LOOP;
     END LOOP;
-    IF COALESCE(cardinality(v_pool), 0) > 0 THEN
+    IF v_pos <= COALESCE(cardinality(v_pool), 0) THEN
       UPDATE public.actividad_boletas
          SET pagada = false, fecha_pago = NULL, transaccion_id = NULL
-       WHERE id = ANY (v_pool);
+       WHERE id = ANY (v_pool[v_pos:cardinality(v_pool)]);
     END IF;
   END IF;
 
