@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { LineaReparto, Periodo, Socio } from "@/lib/dashboard/api";
 import { formatCOP, parseCOP } from "@/lib/natillera/format";
-import { mesLargo } from "@/lib/natillera/controlPagos";
+import { mesLargo, partirMonto } from "@/lib/natillera/controlPagos";
 
 interface Linea {
   key: number;
@@ -71,9 +71,9 @@ export function RepartirPagoForm({
       // Sin saldo por repartir: la línea más grande se parte por la mitad.
       if (valor <= 0) {
         const mayor = ls.reduce((m, l) => (parseCOP(l.valor) > parseCOP(m.valor) ? l : m), ls[0]);
-        const v = parseCOP(mayor.valor);
-        valor = Math.floor(v / 2);
-        base = ls.map((l) => (l.key === mayor.key ? { ...l, valor: miles(v - valor) } : l));
+        const partes = partirMonto(parseCOP(mayor.valor));
+        valor = partes.nuevo;
+        base = ls.map((l) => (l.key === mayor.key ? { ...l, valor: miles(partes.queda) } : l));
       }
       const key = Math.max(...ls.map((l) => l.key)) + 1;
       return [...base, { key, socioId: "", periodoId: ls[0].periodoId, valor: miles(valor) }];
