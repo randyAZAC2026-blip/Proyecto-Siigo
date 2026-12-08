@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { formatCOP, parseCOP } from "@/lib/natillera/format";
+import { formatCOP, formatFechaCorta, parseCOP } from "@/lib/natillera/format";
 import { api, USA_SUPABASE, type Socio, type Periodo } from "@/lib/dashboard/api";
 import { useApi } from "@/lib/dashboard/useApi";
 import { ModoSalida, PremioDesdeBanco } from "@/components/actividades/PremioDesdeBanco";
@@ -248,12 +248,22 @@ export function RegistrarPagoModal({ open, onClose, onGuardado, preset, titulo, 
   const sinPrestamo = prestamosQ.data
     ? idsPagoPrestamo.find((id) => !prestamosQ.data!.some((p) => p.socio_id === Number(id)))
     : undefined;
-  // Con varios préstamos activos se puede elegir a cuál va; si no, el más antiguo con saldo.
+  // Un abono solo va solo a préstamos entregados antes de la fecha del pago.
+  const prestamosDelSocio = (l: Linea) => (prestamosQ.data ?? []).filter((p) => String(p.socio_id) === socioDe(l));
+  const todosPosteriores = (l: Linea) => {
+    const lista = prestamosDelSocio(l);
+    return lista.length > 0 && !!fecha && lista.every((p) => !!p.fecha_desembolso && p.fecha_desembolso > fecha);
+  };
+  // Con varios préstamos activos (o si todos son posteriores a la fecha) se
+  // elige a cuál va; si no, el más antiguo con saldo.
   const prestamosDe = (l: Linea) => {
     if (l.transaccionId != null || !esPagoPrestamo(l.concepto)) return undefined;
-    const lista = (prestamosQ.data ?? []).filter((p) => String(p.socio_id) === socioDe(l));
-    return lista.length > 1 ? lista : undefined;
+    const lista = prestamosDelSocio(l);
+    return lista.length > 1 || todosPosteriores(l) ? lista : undefined;
   };
+  const abonoAntesDelPrestamo = lineas.find(
+    (l) => l.transaccionId == null && l.concepto === "ABONO_PRESTAMO" && !l.prestamoId && todosPosteriores(l),
+  );
   const lineaSinPrestamo = sinPrestamo ? lineas.find((l) => esPagoPrestamo(l.concepto) && socioDe(l) === sinPrestamo) : undefined;
 
   const motivoBloqueo = repetida
@@ -268,6 +278,12 @@ export function RegistrarPagoModal({ open, onClose, onGuardado, preset, titulo, 
       ? `${nombreSocio(sinPrestamo!)} no tiene un préstamo activo al cual aplicar ${
           lineaSinPrestamo.concepto === "ABONO_PRESTAMO" ? "el abono" : "los intereses"
         }: regístralo en Préstamos o cambia el concepto.`
+      : abonoAntesDelPrestamo
+      ? (() => {
+          const lista = prestamosDelSocio(abonoAntesDelPrestamo);
+          const p = lista[0];
+          return `${lista.length === 1 ? `El préstamo de ${nombreSocio(socioDe(abonoAntesDelPrestamo))} (#${p.id}) se entregó el ${formatFechaCorta(p.fecha_desembolso)}` : `Los préstamos de ${nombreSocio(socioDe(abonoAntesDelPrestamo))} se entregaron`}, después de la fecha de este pago (${formatFechaCorta(fecha)}). Si el abono es de ahora, cambia la fecha o el mes del pago; si no, elige el préstamo en «¿A qué préstamo?».`;
+        })()
       : sinConcepto
       ? "Elige el concepto de cada valor."
       : sinValor
