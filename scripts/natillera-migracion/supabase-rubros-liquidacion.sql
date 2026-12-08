@@ -1,9 +1,16 @@
 -- ============================================================
--- Natillera — Rubros a los que un socio no tiene derecho en la liquidación
+-- Natillera — Utilidad de intereses y rubros a los que un socio no tiene
+--             derecho en la liquidación
 --
+-- 1) Los intereses de préstamos que pagan los socios (y referidos) son
+--    utilidad de todos: se suman y se reparten según el ahorro de cada
+--    socio, igual que la rifa polla y las multas. Ya no le suma a cada uno
+--    lo que él pagó de intereses.
+--
+-- 2) Rubros a los que un socio no tiene derecho:
 -- Columna socios.liquida_sin (lista): 'rifa' (utilidad rifa polla),
--- 'multas' (utilidad multas), 'actividades', 'intereses' (intereses
--- pagados). Lo que esté en la lista no suma en su liquidación y queda para
+-- 'multas' (utilidad multas), 'actividades', 'intereses' (utilidad de
+-- intereses). Lo que esté en la lista no suma en su liquidación y queda para
 -- la casa (columna para_la_casa); no se reparte entre los demás.
 -- Martha Lucía - Juliana TAT (83) y Ronald TAT (11) se liquidan solo con el
 -- ahorro: se les quitan los cuatro.
@@ -11,8 +18,9 @@
 -- poner cada rubro.
 --
 -- En vw_liquidacion_anual, actividades e intereses_pagados pasan a ser lo que
--- cuenta en la liquidación; lo que el socio pagó queda en
--- actividades_pagadas e intereses_pagados_total.
+-- cuenta en la liquidación (intereses_pagados = su utilidad de intereses);
+-- lo que el socio pagó queda en actividades_pagadas e
+-- intereses_pagados_total.
 --
 -- Requiere haber corrido supabase-ocultar-corregir-prestamos.sql.
 -- Se puede correr más de una vez.
@@ -50,6 +58,9 @@ WITH saldos AS (
                WHERE t.concepto = 'AHORRO' AND NOT t.bloqueado AND s.tipo = 'persona'), 0)::numeric AS ahorro_total,
     COALESCE((SELECT sum(t.valor) FROM public.transacciones t
                WHERE t.concepto = 'MULTA' AND NOT t.bloqueado), 0)::numeric AS multas_pagadas,
+    -- Intereses de préstamos pagados por todos (socios y referidos).
+    COALESCE((SELECT sum(t.valor) FROM public.transacciones t
+               WHERE t.concepto = 'INTERESES_PRESTAMO' AND NOT t.bloqueado), 0)::numeric AS intereses_total,
     -- Gastos del banco (movimientos con categoría gasto_bancario), en positivo.
     COALESCE((SELECT -sum(mb.monto) FROM public.movimientos_banco mb
                WHERE mb.categoria = 'gasto_bancario'), 0)::numeric AS gastos_bancarios,
@@ -91,6 +102,10 @@ WITH saldos AS (
               THEN round(p.multas_pagadas * b.ahorro / p.ahorro_total)
               ELSE 0 END AS utilidad_multas_bruta,
          p.multas_pagadas AS multas_pagadas_total,
+         CASE WHEN p.ahorro_total > 0
+              THEN round(p.intereses_total * b.ahorro / p.ahorro_total)
+              ELSE 0 END AS utilidad_intereses_bruta,
+         p.intereses_total,
          -- Administración y gastos del banco: solo a los socios activos; los
          -- gastos se dividen por igual entre ellos.
          CASE WHEN b.estado = 'activo' THEN p.cuota_administracion ELSE 0 END AS deducc_administracion,
@@ -104,7 +119,7 @@ WITH saldos AS (
   -- suman en su liquidación y quedan para la casa.
   SELECT c.*,
          CASE WHEN 'actividades' = ANY (c.liquida_sin) THEN 0 ELSE c.actividades END AS act_cuenta,
-         CASE WHEN 'intereses' = ANY (c.liquida_sin) THEN 0 ELSE c.intereses_pagados END AS int_cuenta,
+         CASE WHEN 'intereses' = ANY (c.liquida_sin) THEN 0 ELSE c.utilidad_intereses_bruta END AS int_cuenta,
          CASE WHEN 'rifa' = ANY (c.liquida_sin) THEN 0 ELSE c.utilidad_rifa_bruta END AS utilidad_rifa_polla,
          CASE WHEN 'multas' = ANY (c.liquida_sin) THEN 0 ELSE c.utilidad_multas_bruta END AS utilidad_multas
     FROM con_utilidad c
@@ -138,12 +153,15 @@ SELECT id,
        socios_activos,
        deducc_actividades_pendientes,
        liquida_sin,
-       (actividades - act_cuenta) + (intereses_pagados - int_cuenta)
+       (actividades - act_cuenta) + (utilidad_intereses_bruta - int_cuenta)
          + (utilidad_rifa_bruta - utilidad_rifa_polla) + (utilidad_multas_bruta - utilidad_multas) AS para_la_casa,
        actividades AS actividades_pagadas,
        intereses_pagados AS intereses_pagados_total,
        utilidad_rifa_bruta,
-       utilidad_multas_bruta
+       utilidad_multas_bruta,
+       int_cuenta AS utilidad_intereses,
+       utilidad_intereses_bruta,
+       intereses_total
   FROM cuenta;
 
 COMMIT;

@@ -229,6 +229,14 @@ export interface Liquidacion {
   intereses_pagados_total?: number;
   utilidad_rifa_bruta?: number;
   utilidad_multas_bruta?: number;
+  /**
+   * Utilidad de intereses: los intereses que pagaron todos, repartidos según
+   * el ahorro (= intereses_pagados con supabase-rubros-liquidacion.sql).
+   */
+  utilidad_intereses?: number;
+  utilidad_intereses_bruta?: number;
+  /** Intereses de préstamos pagados por todos (lo que se reparte). */
+  intereses_total?: number;
 }
 
 /** Rubros de la liquidación que se le pueden quitar a un socio. */

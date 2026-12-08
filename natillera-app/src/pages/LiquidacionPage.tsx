@@ -43,7 +43,7 @@ export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void 
   return (
     <InformeLayout
       titulo="Liquidación"
-      descripcion="Si el ciclo se cerrara hoy: cada socio recibe su ahorro, actividades, intereses pagados y su parte de las utilidades de la rifa polla y de las multas pagadas (según su ahorro), menos lo que debe (saldo de préstamo, multas, intereses pendientes, administración y su parte de los gastos del banco)."
+      descripcion="Si el ciclo se cerrara hoy: cada socio recibe su ahorro, sus actividades y su parte de las utilidades (rifa polla, multas e intereses de préstamos que pagaron todos, según su ahorro), menos lo que debe (saldo de préstamo, multas, intereses pendientes, administración y su parte de los gastos del banco). En el recibo de cada socio se le pueden quitar los rubros a los que no tiene derecho."
       Icon={Wallet}
       horizontal
       cargando={loading}
@@ -70,7 +70,7 @@ export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void 
             { titulo: "Actividades", tipo: "moneda" },
             { titulo: filas.some((f) => f.utilidad_rifa_polla != null) ? "Utilidad rifa polla" : "Rifa", tipo: "moneda" },
             ...(conMultas ? [{ titulo: "Utilidad multas", tipo: "moneda" as const }] : []),
-            { titulo: "Intereses pagados", tipo: "moneda" },
+            { titulo: filas[0]?.utilidad_intereses != null ? "Utilidad intereses" : "Intereses pagados", tipo: "moneda" },
             { titulo: "Total aportes", tipo: "moneda" },
             { titulo: "Saldo préstamo", tipo: "moneda" },
             { titulo: "Multas", tipo: "moneda" },

@@ -18,7 +18,7 @@ const NOMBRE_RUBRO: Record<RubroLiquidacion, string> = {
 };
 import { ReceiptText } from "lucide-react";
 import { BotonQuitarSocio } from "@/components/dashboard/RetiradosOcultos";
-import { multasEnLiquidacion, rifaEnLiquidacion, resumenUtilidad } from "@/lib/natillera/rifaPolla";
+import { interesesEnLiquidacion, multasEnLiquidacion, rifaEnLiquidacion, resumenUtilidad } from "@/lib/natillera/rifaPolla";
 import { deduccionesExtra, resumenGastos } from "@/lib/natillera/deduccionesLiquidacion";
 
 export function LiquidacionCard({
@@ -83,7 +83,7 @@ export function LiquidacionCard({
                 {filas.some((f) => f.utilidad_rifa_polla != null) ? "Util. rifa" : "Rifa"}
               </TableHead>
               {conMultas && <TableHead className="text-right text-[10px]">Util. multas</TableHead>}
-              <TableHead className="text-right text-[10px]">Int. pag.</TableHead>
+              <TableHead className="text-right text-[10px]">{filas[0] ? interesesEnLiquidacion(filas[0]).corto : "Int. pag."}</TableHead>
               <TableHead className="text-right text-[10px] border-l">Préstamo</TableHead>
               <TableHead className="text-right text-[10px]">Multas</TableHead>
               {extras.map((d) => (

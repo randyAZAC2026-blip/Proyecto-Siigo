@@ -6,7 +6,7 @@ import { api, type RubroLiquidacion } from "@/lib/dashboard/api";
 import { useApi } from "@/lib/dashboard/useApi";
 import { formatCOP, formatFechaCorta } from "@/lib/natillera/format";
 import { filasPorMes, prestamosRecibo, totalFilas, type FilaReciboMes } from "@/lib/natillera/reciboLiquidacion";
-import { multasEnLiquidacion, rifaEnLiquidacion, resumenUtilidad } from "@/lib/natillera/rifaPolla";
+import { interesesEnLiquidacion, multasEnLiquidacion, rifaEnLiquidacion, resumenUtilidad } from "@/lib/natillera/rifaPolla";
 import { deduccionesExtra } from "@/lib/natillera/deduccionesLiquidacion";
 import { RenglonRubro } from "@/components/estado/RenglonRubro";
 
@@ -221,7 +221,9 @@ export function ReciboLiquidacionModal({
                 <Renglon etiqueta="Ahorro + rifa" valor={tot.ahorroRifa} signo="+" />
               )}
               {rubro("actividades", "Actividades", liq?.actividades_pagadas ?? tot.actividades, liq?.actividades_pagadas)}
-              {rubro("intereses", "Intereses pagados", liq?.intereses_pagados_total ?? tot.intereses, liq?.intereses_pagados_total)}
+              {liq
+                ? rubro("intereses", interesesEnLiquidacion(liq).etiqueta, interesesEnLiquidacion(liq).valor, interesesEnLiquidacion(liq).bruto)
+                : rubro("intereses", "Intereses pagados", tot.intereses, undefined)}
               <Renglon etiqueta="Total aportes" valor={aportes} fuerte />
               <Renglon
                 etiqueta={deReferidos > 0 ? `Debe en préstamos (incl. ${formatCOP(deReferidos)} de referidos)` : "Debe en préstamos"}

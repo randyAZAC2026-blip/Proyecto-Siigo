@@ -26,6 +26,25 @@ export function multasEnLiquidacion(f: Liquidacion): { valor: number; etiqueta: 
   return { valor: Number(f.utilidad_multas), etiqueta: `Utilidad multas (${pct}% del ahorro)` };
 }
 
+/**
+ * Intereses en la liquidación: con la regla de utilidad (supabase-rubros-
+ * liquidacion.sql) su parte de los intereses que pagaron todos, según su
+ * ahorro; antes, los intereses que él pagó.
+ */
+export function interesesEnLiquidacion(f: Liquidacion): { valor: number; bruto: number; etiqueta: string; corto: string } {
+  if (f.utilidad_intereses != null) {
+    const pct = ((f.participacion_ahorro ?? 0) * 100).toLocaleString("es-CO", { maximumFractionDigits: 2 });
+    return {
+      valor: Number(f.intereses_pagados),
+      bruto: Number(f.utilidad_intereses_bruta ?? f.intereses_pagados),
+      etiqueta: `Utilidad intereses (${pct}% del ahorro)`,
+      corto: "Util. int.",
+    };
+  }
+  const v = Number(f.intereses_pagados);
+  return { valor: v, bruto: Number(f.intereses_pagados_total ?? v), etiqueta: "Intereses pagados", corto: "Int. pag." };
+}
+
 /** Texto de cómo se calcularon las utilidades (o null si aún no aplican). */
 export function resumenUtilidad(filas: Liquidacion[]): string | null {
   const f = filas.find((x) => x.rifa_polla_recaudado != null);
@@ -34,5 +53,7 @@ export function resumenUtilidad(filas: Liquidacion[]): string | null {
   const pre = Number(f.rifa_polla_premios ?? 0);
   const multas =
     f.multas_pagadas_total != null ? ` Multas pagadas: ${formatCOP(Number(f.multas_pagadas_total))}, también según el ahorro.` : "";
-  return `Utilidad rifa polla: recaudado ${formatCOP(rec)} − premios ${formatCOP(pre)} = ${formatCOP(Math.max(0, rec - pre))}, repartida según el ahorro de cada socio.${multas}`;
+  const intereses =
+    f.intereses_total != null ? ` Intereses de préstamos pagados por todos: ${formatCOP(Number(f.intereses_total))}, también según el ahorro.` : "";
+  return `Utilidad rifa polla: recaudado ${formatCOP(rec)} − premios ${formatCOP(pre)} = ${formatCOP(Math.max(0, rec - pre))}, repartida según el ahorro de cada socio.${multas}${intereses}`;
 }

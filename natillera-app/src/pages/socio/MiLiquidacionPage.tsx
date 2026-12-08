@@ -1,5 +1,5 @@
 import { AlertCircle, Printer } from "lucide-react";
-import { multasEnLiquidacion, rifaEnLiquidacion } from "@/lib/natillera/rifaPolla";
+import { interesesEnLiquidacion, multasEnLiquidacion, rifaEnLiquidacion } from "@/lib/natillera/rifaPolla";
 import { deduccionesExtra } from "@/lib/natillera/deduccionesLiquidacion";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -62,7 +62,7 @@ export function MiLiquidacionPage({ socioId }: { socioId: number }) {
               {multasEnLiquidacion(l) && (
                 <Linea label={multasEnLiquidacion(l)!.etiqueta} valor={multasEnLiquidacion(l)!.valor} signo="+" />
               )}
-              <Linea label="Intereses pagados" valor={l.intereses_pagados} signo="+" />
+              <Linea label={interesesEnLiquidacion(l).etiqueta} valor={l.intereses_pagados} signo="+" />
               <div className="flex items-center justify-between gap-3 py-2 text-sm font-semibold">
                 <span>Total aportado</span>
                 <span className="tabular-nums">{formatCOP(l.total_aportes)}</span>
