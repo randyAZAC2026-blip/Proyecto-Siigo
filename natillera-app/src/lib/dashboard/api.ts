@@ -449,6 +449,43 @@ export interface MarcaValidacion {
 }
 
 /** Conceptos que se arman como matriz socio × mes desde las transacciones. */
+/** Cuadre de caja: cuánto dinero debe haber, dónde debe estar y qué dice el banco. */
+export interface CuadreCaja {
+  fuentes: {
+    ahorro: number;
+    ahorro_bloqueado: number;
+    rifa: number;
+    premios: number;
+    actividades: number;
+    intereses: number;
+    multas: number;
+    rendimientos_banco: number;
+    gastos_banco: number;
+  };
+  /** Prestado y aún por cobrar (desembolsos − abonos a capital). */
+  prestado: number;
+  /** Pagos y préstamos registrados con su movimiento del banco (neto). */
+  en_banco: number;
+  /** Pagos y préstamos registrados sin banco: efectivo (neto). */
+  en_efectivo: number;
+  banco: {
+    /** Saldo de la cuenta al último movimiento cargado (estimado si ese no trae saldo). */
+    saldo: number | null;
+    fecha: string | null;
+    /** Último saldo que trajo el extracto y su fecha. */
+    ultimo_saldo_extracto: number | null;
+    fecha_ultimo_saldo: string | null;
+    /** Saldo que ya tenía la cuenta antes del primer movimiento cargado. */
+    saldo_inicial: number | null;
+    fecha_inicial: string | null;
+    /** Neto de los movimientos marcados como personales. */
+    personal: number;
+    /** Neto de lo del banco aún sin registrar en la natillera (pendiente y partes sin desglosar). */
+    sin_registrar: number;
+    n_sin_registrar: number;
+  };
+}
+
 /** Resultado de natillera_corregir_monto_prestamo. */
 export interface ResultadoCorregirPrestamo {
   ok: true;
@@ -996,6 +1033,7 @@ const apiHttp = {
   eliminarPagoPrestamo: (_transaccionId: number, _motivo?: string): Promise<ResultadoEliminarPagoPrestamo> => soloNube(),
   matrizInteresesPendientes: (): Promise<Matriz> => soloNube(),
   interesesPendientesPorSocio: (): Promise<Map<number, number>> => soloNube(),
+  cuadreCaja: (): Promise<CuadreCaja> => soloNube(),
   interesesPendientesDeCelda: (_socioId: number, _periodoId: number): Promise<InteresPendiente[]> => soloNube(),
   crearInteresPendiente: (_d: {
     socio_id: number;

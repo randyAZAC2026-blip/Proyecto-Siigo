@@ -10,6 +10,7 @@ import {
   PiggyBank,
   Receipt,
   ReceiptText,
+  Scale,
   Sparkles,
   Ticket,
   UserPlus,
@@ -29,6 +30,7 @@ export type Vista =
   | "mora-intereses"
   | "liquidacion"
   | "liquidacion-prestamos"
+  | "cuadre"
   | "simulador"
   | "banco"
   | "actividades"
@@ -79,6 +81,7 @@ export const GRUPOS_ADMIN: Grupo[] = [
       { key: "estado", label: "Estado de cuenta", Icon: FileText },
       { key: "liquidacion", label: "Liquidación", Icon: Wallet },
       { key: "liquidacion-prestamos", label: "Liquidación de préstamos", corto: "Liq. préstamos", Icon: ReceiptText },
+      { key: "cuadre", label: "Cuadre de caja", corto: "Cuadre", Icon: Scale },
       { key: "simulador", label: "Simulador de cierre", Icon: Calculator },
     ],
   },

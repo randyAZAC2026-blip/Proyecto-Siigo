@@ -18,6 +18,7 @@ import type {
   PrestamoActivo,
   ResultadoEliminarPagoPrestamo,
   ResultadoCorregirPrestamo,
+  CuadreCaja,
   Resumen,
   Socio,
   ConceptoMatriz,
@@ -628,6 +629,107 @@ async function matrizInteresesPendientes(): Promise<Matriz> {
   }
   const m = armarMatriz([...suma.values()]);
   return { ...m, meses: ps.map((p) => ({ nombre: p.nombre, orden: p.orden })) };
+}
+
+/**
+ * Cuadre de caja: lo recaudado (fuentes), dónde debe estar (prestado, banco,
+ * efectivo) y el saldo del banco con lo que aún no se ha registrado.
+ */
+async function cuadreCaja(): Promise<CuadreCaja> {
+  requireSupabaseEnv();
+  type Tx = { id: number; tipo: string; concepto: string; valor: number; bloqueado?: boolean };
+  type Mov = {
+    id: number;
+    fecha: string | null;
+    monto: number;
+    saldo_cuenta: number | null;
+    estado: string;
+    categoria: string | null;
+    valor_pendiente: number | null;
+  };
+  const [f, txs, conc, movs] = await Promise.all([
+    q<any>(supabase.from("vw_panel_financiero").select("*").single()),
+    todasLasFilas<Tx>((d, h) => supabase.from("transacciones").select("*").order("id").range(d, h)),
+    todasLasFilas<{ transaccion_id: number }>((d, h) =>
+      supabase.from("conciliaciones").select("transaccion_id").order("transaccion_id").range(d, h),
+    ),
+    todasLasFilas<Mov>((d, h) =>
+      supabase
+        .from("vw_extracto_estado")
+        .select("id, fecha, monto, saldo_cuenta, estado, categoria, valor_pendiente")
+        .eq("banco", "Bancolombia")
+        .order("fecha")
+        .order("id")
+        .range(d, h),
+    ),
+  ]);
+  const n = (v: unknown) => Number(v ?? 0);
+  const conBanco = new Set(conc.map((c) => c.transaccion_id));
+  let enBanco = 0;
+  let enEfectivo = 0;
+  let bloqueado = 0;
+  for (const t of txs) {
+    const v = (t.tipo === "egreso" ? -1 : 1) * n(t.valor);
+    if (conBanco.has(t.id)) enBanco += v;
+    else enEfectivo += v;
+    if (t.bloqueado && t.concepto === "AHORRO") bloqueado += n(t.valor);
+  }
+
+  let rend = 0;
+  let gastos = 0;
+  let personal = 0;
+  let sinRegistrar = 0;
+  let nSinRegistrar = 0;
+  for (const m of movs) {
+    const monto = n(m.monto);
+    if (m.categoria === "rendimiento_bancario") rend += monto;
+    else if (m.categoria === "gasto_bancario") gastos -= monto;
+    else if (m.estado === "personal") personal += monto;
+    else if ((m.estado === "pendiente" || m.estado === "parcial") && n(m.valor_pendiente) > 0) {
+      sinRegistrar += Math.sign(monto) * n(m.valor_pendiente);
+      nSinRegistrar++;
+    }
+  }
+  // Saldo: el último que trajo el extracto más lo que se cargó después.
+  let iUlt = -1;
+  for (let i = movs.length - 1; i >= 0; i--) {
+    if (movs[i].saldo_cuenta != null && movs[i].fecha) {
+      iUlt = i;
+      break;
+    }
+  }
+  const ult = iUlt >= 0 ? movs[iUlt] : null;
+  const saldo = ult ? n(ult.saldo_cuenta) + movs.slice(iUlt + 1).reduce((t, m) => t + n(m.monto), 0) : null;
+  const primero = movs[0];
+  const saldoInicial = primero && primero.saldo_cuenta != null ? n(primero.saldo_cuenta) - n(primero.monto) : null;
+
+  return {
+    fuentes: {
+      ahorro: n(f.ahorro),
+      ahorro_bloqueado: bloqueado,
+      rifa: n(f.rifa),
+      premios: n(f.premios),
+      actividades: n(f.actividades),
+      intereses: n(f.intereses),
+      multas: n(f.multas),
+      rendimientos_banco: rend,
+      gastos_banco: gastos,
+    },
+    prestado: n(f.cartera),
+    en_banco: enBanco + rend - gastos,
+    en_efectivo: enEfectivo,
+    banco: {
+      saldo,
+      fecha: movs.length ? movs[movs.length - 1].fecha : null,
+      ultimo_saldo_extracto: ult ? n(ult.saldo_cuenta) : null,
+      fecha_ultimo_saldo: ult?.fecha ?? null,
+      saldo_inicial: saldoInicial,
+      fecha_inicial: primero?.fecha ?? null,
+      personal,
+      sin_registrar: sinRegistrar,
+      n_sin_registrar: nSinRegistrar,
+    },
+  };
 }
 
 /** Total de intereses pendientes registrados (sin pagar) por socio. Sin la tabla aún, vacío. */
@@ -2416,6 +2518,7 @@ export const apiSupabase = {
   matrizInteresesPendientes,
   interesesPendientesDeCelda,
   interesesPendientesPorSocio,
+  cuadreCaja,
   crearInteresPendiente,
   marcarInteresPendiente,
   borrarInteresPendiente,

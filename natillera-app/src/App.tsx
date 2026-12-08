@@ -10,6 +10,7 @@ import { SociosAportesPage } from "@/pages/SociosAportesPage";
 import { ControlPagosPage } from "@/pages/ControlPagosPage";
 import { LiquidacionPage } from "@/pages/LiquidacionPage";
 import { LiquidacionPrestamosPage } from "@/pages/LiquidacionPrestamosPage";
+import { CuadreCajaPage } from "@/pages/CuadreCajaPage";
 import { PrestamosPage } from "@/pages/PrestamosPage";
 import { SimuladorLiquidacionPage } from "@/pages/SimuladorLiquidacionPage";
 import { BancoPage } from "@/pages/BancoPage";
@@ -223,6 +224,7 @@ function Estructura({ perfil, onSalir }: { perfil: Perfil | null; onSalir?: () =
                 {vista === "referidos" && <ReferidosPage onVolver={volverPanel} />}
                 {vista === "liquidacion" && <LiquidacionPage onVolver={volverPanel} />}
                 {vista === "liquidacion-prestamos" && <LiquidacionPrestamosPage />}
+                {vista === "cuadre" && <CuadreCajaPage />}
                 {vista === "simulador" && <SimuladorLiquidacionPage onVolver={volverPanel} />}
                 {vista === "banco" && <BancoPage onVolver={volverPanel} />}
                 {vista === "rifa-polla" && <ActividadesPage key="rifa-polla" rubro="rifa_polla" onVolver={volverPanel} />}

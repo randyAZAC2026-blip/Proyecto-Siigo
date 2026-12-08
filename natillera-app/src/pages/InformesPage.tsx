@@ -6,6 +6,7 @@ import {
   FileText,
   Printer,
   ReceiptText,
+  Scale,
   Users,
   Wallet,
 } from "lucide-react";
@@ -52,6 +53,12 @@ const SECCIONES: { titulo: string; descripcion: string; fichas: Ficha[] }[] = [
         titulo: "Liquidación de préstamos",
         descripcion: "Por socio: prestado, abonos, intereses pagados y adeudados, y el total que debe. Recibo por socio.",
         Icon: ReceiptText,
+      },
+      {
+        vista: "cuadre",
+        titulo: "Cuadre de caja",
+        descripcion: "Cuánto dinero debe haber (ahorros, rifa, actividades, intereses), cuánto está prestado y si el banco cuadra.",
+        Icon: Scale,
       },
       {
         vista: "simulador",
