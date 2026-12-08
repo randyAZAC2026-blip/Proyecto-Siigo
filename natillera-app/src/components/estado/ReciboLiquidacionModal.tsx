@@ -6,7 +6,7 @@ import { api, type RubroLiquidacion } from "@/lib/dashboard/api";
 import { useApi } from "@/lib/dashboard/useApi";
 import { formatCOP, formatFechaCorta } from "@/lib/natillera/format";
 import { filasPorMes, prestamosRecibo, totalFilas, type FilaReciboMes } from "@/lib/natillera/reciboLiquidacion";
-import { interesesEnLiquidacion, multasEnLiquidacion, rifaEnLiquidacion, resumenUtilidad } from "@/lib/natillera/rifaPolla";
+import { actividadesEnLiquidacion, interesesEnLiquidacion, multasEnLiquidacion, rifaEnLiquidacion, resumenUtilidad } from "@/lib/natillera/rifaPolla";
 import { deduccionesExtra } from "@/lib/natillera/deduccionesLiquidacion";
 import { RenglonRubro } from "@/components/estado/RenglonRubro";
 
@@ -220,7 +220,9 @@ export function ReciboLiquidacionModal({
               ) : (
                 <Renglon etiqueta="Ahorro + rifa" valor={tot.ahorroRifa} signo="+" />
               )}
-              {rubro("actividades", "Actividades", liq?.actividades_pagadas ?? tot.actividades, liq?.actividades_pagadas)}
+              {liq
+                ? rubro("actividades", actividadesEnLiquidacion(liq).etiqueta, actividadesEnLiquidacion(liq).valor, actividadesEnLiquidacion(liq).bruto)
+                : rubro("actividades", "Actividades", tot.actividades, undefined)}
               {liq
                 ? rubro("intereses", interesesEnLiquidacion(liq).etiqueta, interesesEnLiquidacion(liq).valor, interesesEnLiquidacion(liq).bruto)
                 : rubro("intereses", "Intereses pagados", tot.intereses, undefined)}

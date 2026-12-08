@@ -27,6 +27,19 @@ export function multasEnLiquidacion(f: Liquidacion): { valor: number; etiqueta: 
 }
 
 /**
+ * Actividades en la liquidación: con la regla de utilidad (supabase-utilidad-
+ * actividades.sql) lo vendido menos premios, por boleta vendida; antes, lo que
+ * el socio pagó de actividades.
+ */
+export function actividadesEnLiquidacion(f: Liquidacion): { valor: number; bruto: number; etiqueta: string; corto: string } {
+  const v = Number(f.actividades);
+  if (f.utilidad_actividades != null) {
+    return { valor: v, bruto: Number(f.utilidad_actividades_bruta ?? v), etiqueta: "Utilidad actividades", corto: "Util. act." };
+  }
+  return { valor: v, bruto: Number(f.actividades_pagadas ?? v), etiqueta: "Actividades", corto: "Activid." };
+}
+
+/**
  * Intereses en la liquidación: con la regla de utilidad (supabase-rubros-
  * liquidacion.sql) su parte de los intereses que pagaron todos, según su
  * ahorro; antes, los intereses que él pagó.
@@ -55,5 +68,9 @@ export function resumenUtilidad(filas: Liquidacion[]): string | null {
     f.multas_pagadas_total != null ? ` Multas pagadas: ${formatCOP(Number(f.multas_pagadas_total))}, también según el ahorro.` : "";
   const intereses =
     f.intereses_total != null ? ` Intereses de préstamos pagados por todos: ${formatCOP(Number(f.intereses_total))}, también según el ahorro.` : "";
-  return `Utilidad rifa polla: recaudado ${formatCOP(rec)} − premios ${formatCOP(pre)} = ${formatCOP(Math.max(0, rec - pre))}, repartida según el ahorro de cada socio.${multas}${intereses}`;
+  const act =
+    f.actividades_recaudado_total != null
+      ? ` Actividades: vendido ${formatCOP(Number(f.actividades_recaudado_total))} − premios ${formatCOP(Number(f.actividades_premios_total ?? 0))} = ${formatCOP(Number(f.actividades_recaudado_total) - Number(f.actividades_premios_total ?? 0))}, repartida por cada boleta que vendió el socio.`
+      : "";
+  return `Utilidad rifa polla: recaudado ${formatCOP(rec)} − premios ${formatCOP(pre)} = ${formatCOP(Math.max(0, rec - pre))}, repartida según el ahorro de cada socio.${multas}${intereses}${act}`;
 }

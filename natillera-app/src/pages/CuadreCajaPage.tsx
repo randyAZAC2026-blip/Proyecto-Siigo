@@ -114,8 +114,8 @@ export function CuadreCajaPage() {
                   ["Ahorros", c.fuentes.ahorro],
                   ["Ahorro bloqueado", c.fuentes.ahorro_bloqueado],
                   ["Rifa recaudada", c.fuentes.rifa],
-                  ["Premios de rifa pagados", -c.fuentes.premios],
-                  ["Actividades", c.fuentes.actividades],
+                  ["Premios pagados (rifa polla y actividades)", -c.fuentes.premios],
+                  ["Actividades vendidas", c.fuentes.actividades],
                   ["Intereses de préstamos", c.fuentes.intereses],
                   ["Multas pagadas", c.fuentes.multas],
                   ["Rendimientos del banco", c.fuentes.rendimientos_banco],
@@ -147,8 +147,8 @@ export function CuadreCajaPage() {
               <Linea signo="+" etiqueta="Ahorro bloqueado" valor={c.fuentes.ahorro_bloqueado} nota="No se reparte, pero la plata está." />
             )}
             <Linea signo="+" etiqueta="Rifa recaudada" valor={c.fuentes.rifa} />
-            <Linea signo="−" etiqueta="Premios de rifa pagados" valor={c.fuentes.premios} />
-            <Linea signo="+" etiqueta="Utilidad de actividades" valor={c.fuentes.actividades} nota="No hay gastos de actividades registrados: todo lo recaudado es utilidad." />
+            <Linea signo="+" etiqueta="Actividades vendidas" valor={c.fuentes.actividades} />
+            <Linea signo="−" etiqueta="Premios pagados" valor={c.fuentes.premios} nota="De la rifa polla y de las actividades." />
             <Linea signo="+" etiqueta="Utilidad de intereses de préstamos" valor={c.fuentes.intereses} />
             <Linea signo="+" etiqueta="Multas pagadas" valor={c.fuentes.multas} />
             <Linea signo="+" etiqueta="Rendimientos del banco" valor={c.fuentes.rendimientos_banco} />

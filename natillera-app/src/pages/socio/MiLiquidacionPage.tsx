@@ -1,5 +1,5 @@
 import { AlertCircle, Printer } from "lucide-react";
-import { interesesEnLiquidacion, multasEnLiquidacion, rifaEnLiquidacion } from "@/lib/natillera/rifaPolla";
+import { actividadesEnLiquidacion, interesesEnLiquidacion, multasEnLiquidacion, rifaEnLiquidacion } from "@/lib/natillera/rifaPolla";
 import { deduccionesExtra } from "@/lib/natillera/deduccionesLiquidacion";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -57,7 +57,7 @@ export function MiLiquidacionPage({ socioId }: { socioId: number }) {
           <CardContent>
             <div className="divide-y divide-[var(--color-border)]">
               <Linea label="Ahorro" valor={l.ahorro} signo="+" />
-              <Linea label="Actividades" valor={l.actividades} signo="+" />
+              <Linea label={actividadesEnLiquidacion(l).etiqueta} valor={l.actividades} signo="+" />
               <Linea label={rifaEnLiquidacion(l).etiqueta} valor={rifaEnLiquidacion(l).valor} signo="+" />
               {multasEnLiquidacion(l) && (
                 <Linea label={multasEnLiquidacion(l)!.etiqueta} valor={multasEnLiquidacion(l)!.valor} signo="+" />

@@ -237,6 +237,14 @@ export interface Liquidacion {
   utilidad_intereses_bruta?: number;
   /** Intereses de préstamos pagados por todos (lo que se reparte). */
   intereses_total?: number;
+  /**
+   * Utilidad de actividades: (vendido − premios) ÷ boletas vendidas, por cada
+   * boleta que vendió (= actividades con supabase-utilidad-actividades.sql).
+   */
+  utilidad_actividades?: number;
+  utilidad_actividades_bruta?: number;
+  actividades_recaudado_total?: number;
+  actividades_premios_total?: number;
 }
 
 /** Rubros de la liquidación que se le pueden quitar a un socio. */
