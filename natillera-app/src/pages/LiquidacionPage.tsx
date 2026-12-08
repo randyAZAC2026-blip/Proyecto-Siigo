@@ -122,7 +122,7 @@ export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void 
           />
         )}
       </div>
-      {recibo != null && <ReciboLiquidacionModal socioId={recibo} onClose={() => setRecibo(null)} />}
+      {recibo != null && <ReciboLiquidacionModal socioId={recibo} onClose={() => setRecibo(null)} onCambio={reload} />}
       <QuitarSocioModal
         conservarAhorro
         socio={aQuitar}

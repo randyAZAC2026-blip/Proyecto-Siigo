@@ -19,6 +19,7 @@ import type {
   ResultadoEliminarPagoPrestamo,
   ResultadoCorregirPrestamo,
   CuadreCaja,
+  RubroLiquidacion,
   Resumen,
   Socio,
   ConceptoMatriz,
@@ -730,6 +731,20 @@ async function cuadreCaja(): Promise<CuadreCaja> {
       n_sin_registrar: nSinRegistrar,
     },
   };
+}
+
+/** Rubros que no le cuentan al socio en la liquidación (quedan para la casa). */
+async function rubrosLiquidacion(socioId: number, sin: RubroLiquidacion[]): Promise<{ ok: true }> {
+  requireSupabaseEnv();
+  const { error } = await supabase.from("socios").update({ liquida_sin: sin }).eq("id", socioId);
+  if (error) {
+    throw new Error(
+      /liquida_sin/.test(error.message)
+        ? "Falta correr en Supabase el archivo supabase-rubros-liquidacion.sql para quitar rubros."
+        : error.message,
+    );
+  }
+  return { ok: true };
 }
 
 /** Total de intereses pendientes registrados (sin pagar) por socio. Sin la tabla aún, vacío. */
@@ -2519,6 +2534,7 @@ export const apiSupabase = {
   interesesPendientesDeCelda,
   interesesPendientesPorSocio,
   cuadreCaja,
+  rubrosLiquidacion,
   crearInteresPendiente,
   marcarInteresPendiente,
   borrarInteresPendiente,

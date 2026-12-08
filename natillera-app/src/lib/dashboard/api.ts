@@ -218,7 +218,21 @@ export interface Liquidacion {
   socios_activos?: number;
   /** Actividades que el socio quedó debiendo (Control de pagos → Actividades → Debe). Desde supabase-deuda-actividades.sql. */
   deducc_actividades_pendientes?: number;
+  /**
+   * Rubros a los que el socio no tiene derecho (no suman; quedan para la casa).
+   * Desde supabase-rubros-liquidacion.sql; con él, actividades e
+   * intereses_pagados son lo que cuenta y lo pagado está en *_pagadas/_total.
+   */
+  liquida_sin?: RubroLiquidacion[];
+  para_la_casa?: number;
+  actividades_pagadas?: number;
+  intereses_pagados_total?: number;
+  utilidad_rifa_bruta?: number;
+  utilidad_multas_bruta?: number;
 }
+
+/** Rubros de la liquidación que se le pueden quitar a un socio. */
+export type RubroLiquidacion = "rifa" | "multas" | "actividades" | "intereses";
 
 /** Lo que un socio quedó debiendo de actividades en un mes (tabla cargos_actividades). */
 export interface CargoActividad {
@@ -1034,6 +1048,7 @@ const apiHttp = {
   matrizInteresesPendientes: (): Promise<Matriz> => soloNube(),
   interesesPendientesPorSocio: (): Promise<Map<number, number>> => soloNube(),
   cuadreCaja: (): Promise<CuadreCaja> => soloNube(),
+  rubrosLiquidacion: (_socioId: number, _sin: RubroLiquidacion[]): Promise<{ ok: true }> => soloNube(),
   interesesPendientesDeCelda: (_socioId: number, _periodoId: number): Promise<InteresPendiente[]> => soloNube(),
   crearInteresPendiente: (_d: {
     socio_id: number;

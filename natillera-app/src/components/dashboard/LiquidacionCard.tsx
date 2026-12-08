@@ -8,7 +8,14 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { formatCOP } from "@/lib/natillera/format";
-import type { Liquidacion } from "@/lib/dashboard/api";
+import type { Liquidacion, RubroLiquidacion } from "@/lib/dashboard/api";
+
+const NOMBRE_RUBRO: Record<RubroLiquidacion, string> = {
+  rifa: "utilidad rifa",
+  multas: "utilidad multas",
+  actividades: "actividades",
+  intereses: "intereses pagados",
+};
 import { ReceiptText } from "lucide-react";
 import { BotonQuitarSocio } from "@/components/dashboard/RetiradosOcultos";
 import { multasEnLiquidacion, rifaEnLiquidacion, resumenUtilidad } from "@/lib/natillera/rifaPolla";
@@ -111,6 +118,11 @@ export function LiquidacionCard({
                       )}
                       {onQuitar && <BotonQuitarSocio nombre={f.nombre} onClick={() => onQuitar(f.id)} />}
                     </span>
+                    {(f.para_la_casa ?? 0) > 0 && (
+                      <span className="block text-[10px] text-[var(--color-muted)]" title={`No le cuentan: ${(f.liquida_sin ?? []).map((r) => NOMBRE_RUBRO[r]).join(", ")}`}>
+                        Deja {formatCOP(f.para_la_casa ?? 0)} para la casa
+                      </span>
+                    )}
                   </TableCell>
                   <TableCell className="text-right tabular-nums text-xs border-l">
                     {formatCOP(f.ahorro)}
