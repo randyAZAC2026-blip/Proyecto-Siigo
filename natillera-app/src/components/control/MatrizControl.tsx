@@ -1,5 +1,5 @@
 import { Fragment } from "react";
-import { Lock, UserMinus } from "lucide-react";
+import { CheckCircle2, Lock, UserMinus } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatCOP } from "@/lib/natillera/format";
@@ -16,6 +16,9 @@ const cortaMes = (n: string) => n.charAt(0) + n.slice(1, 3).toLowerCase();
 const miles = (v: number) => (v > 0 ? formatCOP(v).replace("$", "").trim() : "");
 const borde = "border-l border-[var(--color-border)]";
 const PENDIENTE = "bg-[#f6d3a8]";
+/** Socio ya revisado: fila verde (el nombre, opaco porque queda fijo al desplazar). */
+const LISTO_FILA = "bg-[#e3f1e7] hover:bg-[#d6ebdc]";
+const LISTO_NOMBRE = "bg-[#cfe7d6] text-[#2e5c44]";
 
 /**
  * Socio × mes con una o dos columnas por mes (p. ej. Ahorro y Rifa chance).
@@ -33,6 +36,8 @@ export function MatrizControl({
   bloqueadoDe,
   onCelda,
   onSocio,
+  listos,
+  onListo,
 }: {
   titulo: string;
   descripcion: string;
@@ -46,6 +51,10 @@ export function MatrizControl({
   onCelda: (socioId: number, mes: string, concepto: string, valor: number) => void;
   /** Botón al lado del nombre para quitar al socio. */
   onSocio?: (socioId: number) => void;
+  /** Socios ya revisados: su fila sale en verde. */
+  listos?: Set<number> | null;
+  /** Botón ✓ al lado del nombre para marcar o desmarcar al socio como listo. */
+  onListo?: (socioId: number, listo: boolean) => void;
 }) {
   const varias = columnas.length > 1;
   const combinado = (f: FilaControl) => columnas.reduce((t, c) => t + totalFila(f, c.concepto), 0);
@@ -54,7 +63,8 @@ export function MatrizControl({
   const celda = (f: FilaControl, mes: string, c: ColumnaControl, i: number) => {
     const v = valorDe(f, c.concepto, mes);
     const b = bloqueadoDe?.(f.socio_id, c.concepto, mes) ?? 0;
-    const pendiente = v === 0 && b === 0 && !!c.pendienteSiVacia;
+    // A un socio ya listo no se le marcan en naranja las celdas vacías.
+    const pendiente = v === 0 && b === 0 && !!c.pendienteSiVacia && !listos?.has(f.socio_id);
     const clases = `${i === 0 ? borde : ""} px-0.5 text-right text-[10.5px] tabular-nums ${v > 0 ? c.tono : pendiente ? PENDIENTE : ""}`;
     // Con valor: ver/corregir sus pagos. Vacía: registrar, si el concepto lo permite.
     if (v === 0 && b === 0 && !c.registrable) {
@@ -136,13 +146,34 @@ export function MatrizControl({
             )}
           </TableHeader>
           <TableBody>
-            {filas.map((f) => (
-              <TableRow key={f.socio_id}>
+            {filas.map((f) => {
+              const listo = listos?.has(f.socio_id) ?? false;
+              return (
+              <TableRow key={f.socio_id} data-listo={listo || undefined} className={listo ? LISTO_FILA : undefined}>
                 <TableCell
-                  className="sticky left-0 z-10 max-w-[8rem] min-[2200px]:max-w-[14rem] truncate bg-[var(--color-surface)] text-xs font-medium"
-                  title={f.nombre}
+                  className={`sticky left-0 z-10 max-w-[8rem] min-[2200px]:max-w-[14rem] truncate text-xs font-medium ${
+                    listo ? LISTO_NOMBRE : "bg-[var(--color-surface)]"
+                  }`}
+                  title={listo ? `${f.nombre} · listo` : f.nombre}
                 >
                   <div className="flex items-center gap-1">
+                    {onListo && (
+                      <button
+                        type="button"
+                        data-print="hide"
+                        onClick={() => onListo(f.socio_id, !listo)}
+                        title={listo ? `Quitar la marca de listo a ${f.nombre}` : `Marcar a ${f.nombre} como listo`}
+                        aria-label={listo ? `Quitar listo a ${f.nombre}` : `Marcar listo a ${f.nombre}`}
+                        aria-pressed={listo}
+                        className={`shrink-0 rounded p-0.5 ${
+                          listo
+                            ? "text-[var(--color-success)] hover:bg-white/50"
+                            : "text-[var(--color-muted)]/50 hover:bg-[var(--color-success)]/15 hover:text-[var(--color-success)]"
+                        }`}
+                      >
+                        <CheckCircle2 className="size-3.5" />
+                      </button>
+                    )}
                     <span className="min-w-0 truncate">{f.nombre}</span>
                     {onSocio && (
                       <button
@@ -175,7 +206,8 @@ export function MatrizControl({
                   </TableCell>
                 )}
               </TableRow>
-            ))}
+              );
+            })}
             {filas.length === 0 && (
               <TableRow>
                 <TableCell

@@ -1056,6 +1056,8 @@ const apiHttp = {
   matrizInteresesPendientes: (): Promise<Matriz> => soloNube(),
   interesesPendientesPorSocio: (): Promise<Map<number, number>> => soloNube(),
   cuadreCaja: (): Promise<CuadreCaja> => soloNube(),
+  sociosListos: (): Promise<Set<number> | null> => soloNube(),
+  marcarListo: (_socioId: number, _listo: boolean): Promise<{ ok: true }> => soloNube(),
   rubrosLiquidacion: (_socioId: number, _sin: RubroLiquidacion[]): Promise<{ ok: true }> => soloNube(),
   interesesPendientesDeCelda: (_socioId: number, _periodoId: number): Promise<InteresPendiente[]> => soloNube(),
   crearInteresPendiente: (_d: {

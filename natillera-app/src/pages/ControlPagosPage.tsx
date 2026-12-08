@@ -89,6 +89,26 @@ export function ControlPagosPage({ onVolver: _onVolver }: { onVolver?: () => voi
   // Retirados: ocultos salvo que se pidan; desde el nombre se quita a un socio.
   const [verRetirados, setVerRetirados] = useState(false);
   const [aQuitar, setAQuitar] = useState<Socio | null>(null);
+  // Socios ya revisados (fila en verde). null: falta supabase-socios-listos.sql.
+  const listosQ = useApi(() => api.sociosListos(), []);
+  const [listos, setListos] = useState<Set<number> | null>(null);
+  const [ocultarListos, setOcultarListos] = useState(false);
+  const [errorListo, setErrorListo] = useState<string | null>(null);
+  const listosVista = listos ?? listosQ.data ?? null;
+  async function marcarListo(socioId: number, listo: boolean) {
+    const antes = listosVista;
+    const nuevo = new Set(antes ?? []);
+    if (listo) nuevo.add(socioId);
+    else nuevo.delete(socioId);
+    setListos(nuevo);
+    setErrorListo(null);
+    try {
+      await api.marcarListo(socioId, listo);
+    } catch (e) {
+      setListos(antes);
+      setErrorListo(e instanceof Error ? e.message : String(e));
+    }
+  }
 
   const socios = useApi(() => api.socios(), []);
   const periodos = useApi(() => api.periodos(), []);
@@ -176,8 +196,11 @@ export function ControlPagosPage({ onVolver: _onVolver }: { onVolver?: () => voi
   const config = PESTANAS[pestana];
   const filas = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
-    return q ? tablas[pestana].filter((f) => f.nombre.toLowerCase().includes(q)) : tablas[pestana];
-  }, [tablas, pestana, busqueda]);
+    return tablas[pestana].filter(
+      (f) => (!q || f.nombre.toLowerCase().includes(q)) && !(ocultarListos && listosVista?.has(f.socio_id)),
+    );
+  }, [tablas, pestana, busqueda, ocultarListos, listosVista]);
+  const nListos = listosVista ? tablas[pestana].filter((f) => listosVista.has(f.socio_id)).length : 0;
 
   const resumen: ItemResumen[] = (() => {
     const t = (c: string) => totalConcepto(tablas[pestana], c);
@@ -294,6 +317,16 @@ export function ControlPagosPage({ onVolver: _onVolver }: { onVolver?: () => voi
               Ver retirados ({nRetirados})
             </label>
           )}
+          {listosVista && (
+            <label
+              className="flex items-center gap-1.5 text-xs text-[var(--color-muted)]"
+              title="Con el ✓ al lado del nombre marcas al socio como listo: su fila queda en verde."
+            >
+              <input type="checkbox" checked={ocultarListos} onChange={(e) => setOcultarListos(e.target.checked)} />
+              Ocultar listos ({nListos} de {tablas[pestana].length})
+            </label>
+          )}
+          {errorListo && <p className="w-full text-xs text-[var(--color-destructive)]">{errorListo}</p>}
         </div>
       }
     >
@@ -307,6 +340,8 @@ export function ControlPagosPage({ onVolver: _onVolver }: { onVolver?: () => voi
         bloqueadoDe={(socioId, concepto, mes) => (concepto === "AHORRO" ? bloqueadoPor.get(`${socioId}|${mes}`) ?? 0 : 0)}
         onCelda={abrirCelda}
         onSocio={(id) => setAQuitar(sociosPorId.get(id) ?? null)}
+        listos={listosVista}
+        onListo={listosVista ? (id, listo) => void marcarListo(id, listo) : undefined}
       />
       {celda && periodoPorNombre.get(celda.mes) && (
         <PagosCeldaModal

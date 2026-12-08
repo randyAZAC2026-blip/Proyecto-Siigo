@@ -733,6 +733,30 @@ async function cuadreCaja(): Promise<CuadreCaja> {
   };
 }
 
+/** Socios marcados como listos en Control de pagos; null si falta el SQL. */
+async function sociosListos(): Promise<Set<number> | null> {
+  requireSupabaseEnv();
+  const { data, error } = await supabase.from("socios").select("id").eq("listo_control", true);
+  if (error) {
+    if (/listo_control/.test(error.message)) return null;
+    throw new Error(error.message);
+  }
+  return new Set((data ?? []).map((s: { id: number }) => s.id));
+}
+
+async function marcarListo(socioId: number, listo: boolean): Promise<{ ok: true }> {
+  requireSupabaseEnv();
+  const { error } = await supabase.from("socios").update({ listo_control: listo }).eq("id", socioId);
+  if (error) {
+    throw new Error(
+      /listo_control/.test(error.message)
+        ? "Falta correr en Supabase el archivo supabase-socios-listos.sql para marcar socios listos."
+        : error.message,
+    );
+  }
+  return { ok: true };
+}
+
 /** Rubros que no le cuentan al socio en la liquidación (quedan para la casa). */
 async function rubrosLiquidacion(socioId: number, sin: RubroLiquidacion[]): Promise<{ ok: true }> {
   requireSupabaseEnv();
@@ -2535,6 +2559,8 @@ export const apiSupabase = {
   interesesPendientesPorSocio,
   cuadreCaja,
   rubrosLiquidacion,
+  sociosListos,
+  marcarListo,
   crearInteresPendiente,
   marcarInteresPendiente,
   borrarInteresPendiente,
