@@ -1,6 +1,6 @@
+import { useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { formatCOP } from "@/lib/natillera/format";
 
 export interface SocioOculto {
   socio_id: number;
@@ -10,9 +10,8 @@ export interface SocioOculto {
 }
 
 /**
- * Aviso de los socios con préstamos escondidos mientras se actualizan: no se
- * ven ni se cuentan en Préstamos, Control de pagos, Estado de cuenta ni
- * Liquidación. Desde aquí se pueden ver y volver a mostrar.
+ * Enlace discreto a los préstamos escondidos: cerrado no dice de quién son ni
+ * cuánto deben. Abierto deja verlos en la tabla o volver a mostrarlos.
  */
 export function PrestamosOcultosAviso({
   socios,
@@ -27,32 +26,37 @@ export function PrestamosOcultosAviso({
   onMostrar: (socioId: number) => void;
   ocupado?: boolean;
 }) {
+  const [abierto, setAbierto] = useState(false);
   if (socios.length === 0) return null;
   return (
-    <div className="space-y-2 rounded-md border border-[var(--color-warning)]/40 bg-[var(--color-warning)]/5 p-3 text-sm">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="flex items-center gap-1.5">
-          <EyeOff className="size-4 shrink-0 text-[var(--color-warning)]" />
-          Préstamos escondidos de <strong>{socios.map((s) => s.socio).join(", ")}</strong>: no se cuentan en ninguna parte.
-        </span>
-        <Button variant="outline" size="sm" onClick={() => onVer(!ver)}>
-          {ver ? "Ya no ver" : "Ver escondidos"}
-        </Button>
-      </div>
-      {ver && (
-        <ul className="space-y-1">
-          {socios.map((s) => (
-            <li key={s.socio_id} className="flex flex-wrap items-center justify-between gap-2 rounded border border-[var(--color-border)] bg-[var(--color-surface)] px-2 py-1">
-              <span>
-                {s.socio} · {s.prestamos} {s.prestamos === 1 ? "préstamo" : "préstamos"} · debe{" "}
-                <span className="tabular-nums">{formatCOP(s.saldo)}</span>
-              </span>
-              <Button variant="ghost" size="sm" disabled={ocupado} onClick={() => onMostrar(s.socio_id)}>
-                <Eye className="size-4" /> Mostrar préstamos
-              </Button>
-            </li>
-          ))}
-        </ul>
+    <div className="text-xs text-[var(--color-muted)]" data-print="hide">
+      <button
+        type="button"
+        onClick={() => {
+          if (abierto) onVer(false);
+          setAbierto(!abierto);
+        }}
+        className="inline-flex items-center gap-1 hover:text-[var(--color-text)] hover:underline"
+      >
+        <EyeOff className="size-3.5" /> Préstamos escondidos
+      </button>
+      {abierto && (
+        <div className="mt-2 space-y-1 rounded-md border border-[var(--color-border)] p-2">
+          <label className="flex items-center gap-1.5">
+            <input type="checkbox" checked={ver} onChange={(e) => onVer(e.target.checked)} />
+            Verlos en la tabla (no suman en los totales)
+          </label>
+          <ul className="space-y-1">
+            {socios.map((s) => (
+              <li key={s.socio_id} className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[var(--color-text)]">{s.socio}</span>
+                <Button variant="ghost" size="sm" className="h-7 text-xs" disabled={ocupado} onClick={() => onMostrar(s.socio_id)}>
+                  <Eye className="size-3.5" /> Mostrar préstamos
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </div>
   );

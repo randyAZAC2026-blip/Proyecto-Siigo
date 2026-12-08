@@ -875,9 +875,9 @@ async function bloquearAhorro(socioId: number, ids: number[] | null, bloquear: b
 async function validacionMensual(socioId: number | null): Promise<ValidacionMensual> {
   requireSupabaseEnv();
   type Fila = { periodo_id: number | null; concepto: ConceptoValidacion; valor: number; fecha_pago: string | null; bloqueado?: boolean };
-  const [ps, txs] = await Promise.all([
+  const [ps, todas, ocultos] = await Promise.all([
     q<Periodo[]>(supabase.from("periodos").select("*").order("orden")),
-    todasLasFilas<Fila>((desde, hasta) => {
+    todasLasFilas<Fila & { id: number }>((desde, hasta) => {
       let consulta = supabase
         .from("transacciones")
         .select("*")
@@ -885,7 +885,9 @@ async function validacionMensual(socioId: number | null): Promise<ValidacionMens
       if (socioId != null) consulta = consulta.eq("socio_id", socioId);
       return consulta.order("id").range(desde, hasta);
     }),
+    prestamosOcultos(),
   ]);
+  const txs = todas.filter((t) => !ocultos.tx.has(t.id));
   const meses = ps.map((p) => ({ id: p.id, nombre: p.nombre, orden: p.orden, valores: {} as ValidacionMensual["meses"][number]["valores"] }));
   const porId = new Map(meses.map((m) => [m.id, m]));
   for (const t of txs) {
@@ -1104,16 +1106,19 @@ async function liquidacion(): Promise<Liquidacion[]> {
 }
 
 async function socioById(id: number): Promise<HistorialSocio> {
-  const [socio] = await Promise.all([
+  const [socio, todo, ocultos] = await Promise.all([
     q<any>(supabase.from("vw_saldo_por_socio").select("*").eq("id", id).limit(1).single()),
+    q<any[]>(
+      supabase
+        .from("transacciones")
+        .select("*, periodos(nombre)")
+        .eq("socio_id", id)
+        .order("fecha_pago", { ascending: false }),
+    ),
+    prestamosOcultos(),
   ]);
-  const historial = await q<any[]>(
-    supabase
-      .from("transacciones")
-      .select("*, periodos(nombre)")
-      .eq("socio_id", id)
-      .order("fecha_pago", { ascending: false }),
-  );
+  // Los movimientos de préstamos escondidos no salen en el estado de cuenta.
+  const historial = todo.filter((h) => !ocultos.tx.has(h.id));
   return {
     socio: {
       id: socio.id,
