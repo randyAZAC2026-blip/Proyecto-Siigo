@@ -9,6 +9,8 @@ import { filasPorMes, prestamosRecibo, totalFilas, type FilaReciboMes } from "@/
 import { actividadesEnLiquidacion, interesesEnLiquidacion, multasEnLiquidacion, rifaEnLiquidacion, resumenUtilidad } from "@/lib/natillera/rifaPolla";
 import { deduccionesExtra } from "@/lib/natillera/deduccionesLiquidacion";
 import { RenglonRubro } from "@/components/estado/RenglonRubro";
+import { Renglon } from "@/components/estado/RenglonLiquidacion";
+import { UtilidadesDesde } from "@/components/estado/UtilidadesDesde";
 
 const th = "px-2 py-1.5 text-right text-[11px] font-medium text-[var(--color-muted)]";
 const thIzq = "px-2 py-1.5 text-left text-[11px] font-medium text-[var(--color-muted)]";
@@ -28,18 +30,6 @@ function FilaMes({ f, total }: { f: FilaReciboMes; total?: boolean }) {
       <td className={td}>{v(f.abonos)}</td>
       <td className={td}>{v(f.intereses)}</td>
     </tr>
-  );
-}
-
-function Renglon({ etiqueta, valor, signo, fuerte }: { etiqueta: string; valor: number; signo?: "+" | "−"; fuerte?: boolean }) {
-  return (
-    <div className={`flex justify-between gap-4 py-1 ${fuerte ? "border-t border-[var(--color-text)] pt-2 font-bold" : ""}`}>
-      <span>
-        {signo && <span className="mr-1 text-[var(--color-muted)]">{signo}</span>}
-        {etiqueta}
-      </span>
-      <span className="tabular-nums">{formatCOP(valor)}</span>
-    </div>
   );
 }
 
@@ -112,6 +102,20 @@ export function ReciboLiquidacionModal({
     setErrorRubro(null);
     try {
       await api.rubrosLiquidacion(socioId, quitado(r) ? sin.filter((x) => x !== r) : [...sin, r]);
+      datos.reload();
+      onCambio?.();
+    } catch (e) {
+      setErrorRubro(e instanceof Error ? e.message : String(e));
+    } finally {
+      setOcupado(false);
+    }
+  }
+  async function cambiarDesde(periodoId: number | null) {
+    if (socioId == null) return;
+    setOcupado(true);
+    setErrorRubro(null);
+    try {
+      await api.liquidaDesde(socioId, periodoId);
       datos.reload();
       onCambio?.();
     } catch (e) {
@@ -211,6 +215,14 @@ export function ReciboLiquidacionModal({
 
             <section className="ml-auto max-w-sm rounded-[var(--radius-card)] border border-[var(--color-border)] p-3">
               <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-[var(--color-muted)]">Liquidación</h3>
+              {liq && liq.liquida_desde_periodo_id !== undefined && (
+                <UtilidadesDesde
+                  valor={liq.liquida_desde_periodo_id}
+                  periodos={periodos ?? []}
+                  ocupado={ocupado}
+                  onCambiar={(id) => void cambiarDesde(id)}
+                />
+              )}
               {rifa?.esUtilidad ? (
                 <>
                   <Renglon etiqueta="Ahorro" valor={liq?.ahorro ?? tot.ahorro} signo="+" />

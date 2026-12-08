@@ -733,6 +733,20 @@ async function cuadreCaja(): Promise<CuadreCaja> {
   };
 }
 
+/** Mes desde el que le tocan utilidades al socio (null = desde el inicio). */
+async function liquidaDesde(socioId: number, periodoId: number | null): Promise<{ ok: true }> {
+  requireSupabaseEnv();
+  const { error } = await supabase.from("socios").update({ liquida_desde_periodo_id: periodoId }).eq("id", socioId);
+  if (error) {
+    throw new Error(
+      /liquida_desde/.test(error.message)
+        ? "Falta correr en Supabase el archivo supabase-utilidades-desde-mes.sql."
+        : error.message,
+    );
+  }
+  return { ok: true };
+}
+
 /** Socios marcados como listos en Control de pagos; null si falta el SQL. */
 async function sociosListos(): Promise<Set<number> | null> {
   requireSupabaseEnv();
@@ -2560,6 +2574,7 @@ export const apiSupabase = {
   cuadreCaja,
   rubrosLiquidacion,
   sociosListos,
+  liquidaDesde,
   marcarListo,
   crearInteresPendiente,
   marcarInteresPendiente,

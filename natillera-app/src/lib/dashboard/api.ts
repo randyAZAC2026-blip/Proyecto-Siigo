@@ -245,6 +245,8 @@ export interface Liquidacion {
   utilidad_actividades_bruta?: number;
   actividades_recaudado_total?: number;
   actividades_premios_total?: number;
+  /** Mes desde el que le tocan utilidades (null = desde el inicio). Desde supabase-utilidades-desde-mes.sql. */
+  liquida_desde_periodo_id?: number | null;
 }
 
 /** Rubros de la liquidación que se le pueden quitar a un socio. */
@@ -1067,6 +1069,7 @@ const apiHttp = {
   sociosListos: (): Promise<Set<number> | null> => soloNube(),
   marcarListo: (_socioId: number, _listo: boolean): Promise<{ ok: true }> => soloNube(),
   rubrosLiquidacion: (_socioId: number, _sin: RubroLiquidacion[]): Promise<{ ok: true }> => soloNube(),
+  liquidaDesde: (_socioId: number, _periodoId: number | null): Promise<{ ok: true }> => soloNube(),
   interesesPendientesDeCelda: (_socioId: number, _periodoId: number): Promise<InteresPendiente[]> => soloNube(),
   crearInteresPendiente: (_d: {
     socio_id: number;
