@@ -64,7 +64,7 @@ export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void 
   return (
     <InformeLayout
       titulo="Liquidación"
-      descripcion="Si el ciclo se cerrara hoy: cada socio recibe su ahorro, la utilidad de actividades (vendido menos premios, por cada boleta que vendió) y su parte de las utilidades (rifa polla, multas e intereses de préstamos que pagaron todos, según su ahorro), menos lo que debe (saldo de préstamo, multas, intereses pendientes, administración y su parte de los gastos del banco). En el recibo de cada socio se le pueden quitar los rubros a los que no tiene derecho."
+      descripcion="Si el ciclo se cerrara hoy: cada socio recibe su ahorro, la utilidad de actividades (vendido menos premios, por cada boleta que vendió) y su parte de las utilidades (rifa polla e intereses de préstamos que pagaron todos, según su ahorro; las multas pagadas quedan para la casa), menos lo que debe (saldo de préstamo, multas, intereses pendientes, administración y su parte de los gastos del banco). En el recibo de cada socio se le pueden quitar los rubros a los que no tiene derecho."
       Icon={Wallet}
       horizontal
       cargando={loading}

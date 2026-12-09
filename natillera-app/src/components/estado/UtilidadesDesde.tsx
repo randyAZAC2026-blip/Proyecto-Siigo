@@ -3,7 +3,7 @@ import type { Periodo } from "@/lib/dashboard/api";
 const mesBonito = (m: string) => m.charAt(0) + m.slice(1).toLowerCase();
 
 /**
- * Mes desde el que le tocan utilidades al socio (rifa polla, multas e
+ * Mes desde el que le tocan utilidades al socio (rifa polla e
  * intereses): lo generado antes se reparte entre los demás.
  */
 export function UtilidadesDesde({
@@ -20,7 +20,7 @@ export function UtilidadesDesde({
   return (
     <label
       className="mb-1 flex items-center justify-between gap-2 text-xs text-[var(--color-muted)]"
-      title="Solo le toca su parte de la rifa polla, multas e intereses generados desde ese mes."
+      title="Solo le toca su parte de la rifa polla e intereses generados desde ese mes."
     >
       <span>Utilidades desde</span>
       <select
