@@ -771,6 +771,34 @@ async function marcarListo(socioId: number, listo: boolean): Promise<{ ok: true 
   return { ok: true };
 }
 
+const FALTA_ACEPTADA = "Falta correr en Supabase el archivo supabase-liquidacion-aceptada.sql para marcar liquidaciones aceptadas.";
+
+/** Socios que ya aceptaron su liquidación para pago (id → fecha); null si falta el SQL. */
+async function liquidacionesAceptadas(): Promise<Map<number, string> | null> {
+  requireSupabaseEnv();
+  const { data, error } = await supabase
+    .from("socios")
+    .select("id, liquidacion_aceptada_en")
+    .not("liquidacion_aceptada_en", "is", null);
+  if (error) {
+    if (/liquidacion_aceptada_en/.test(error.message)) return null;
+    throw new Error(error.message);
+  }
+  return new Map(
+    (data ?? []).map((s: { id: number; liquidacion_aceptada_en: string }) => [s.id, s.liquidacion_aceptada_en]),
+  );
+}
+
+async function marcarLiquidacionAceptada(socioId: number, aceptada: boolean): Promise<{ ok: true }> {
+  requireSupabaseEnv();
+  const { error } = await supabase
+    .from("socios")
+    .update({ liquidacion_aceptada_en: aceptada ? new Date().toISOString() : null })
+    .eq("id", socioId);
+  if (error) throw new Error(/liquidacion_aceptada_en/.test(error.message) ? FALTA_ACEPTADA : error.message);
+  return { ok: true };
+}
+
 /** Rubros que no le cuentan al socio en la liquidación (quedan para la casa). */
 async function rubrosLiquidacion(socioId: number, sin: RubroLiquidacion[]): Promise<{ ok: true }> {
   requireSupabaseEnv();
@@ -2576,6 +2604,8 @@ export const apiSupabase = {
   sociosListos,
   liquidaDesde,
   marcarListo,
+  liquidacionesAceptadas,
+  marcarLiquidacionAceptada,
   crearInteresPendiente,
   marcarInteresPendiente,
   borrarInteresPendiente,

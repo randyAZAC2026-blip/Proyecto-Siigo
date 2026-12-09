@@ -17,6 +17,26 @@ export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void 
   const [verRetirados, setVerRetirados] = useState(false);
   const [aQuitar, setAQuitar] = useState<Socio | null>(null);
   const [recibo, setRecibo] = useState<number | null>(null);
+  // Socios que ya aceptaron su liquidación (fila en verde). null: falta el SQL.
+  const aceptadasQ = useApi(() => api.liquidacionesAceptadas(), []);
+  const [aceptadasLocal, setAceptadasLocal] = useState<Map<number, string> | null>(null);
+  const [errorAceptada, setErrorAceptada] = useState<string | null>(null);
+  const [ocultarAceptadas, setOcultarAceptadas] = useState(false);
+  const aceptadas = aceptadasLocal ?? aceptadasQ.data ?? null;
+  async function marcarAceptada(socioId: number, aceptada: boolean) {
+    const antes = aceptadas;
+    const nuevo = new Map(antes ?? []);
+    if (aceptada) nuevo.set(socioId, new Date().toISOString());
+    else nuevo.delete(socioId);
+    setAceptadasLocal(nuevo);
+    setErrorAceptada(null);
+    try {
+      await api.marcarLiquidacionAceptada(socioId, aceptada);
+    } catch (e) {
+      setAceptadasLocal(antes);
+      setErrorAceptada(e instanceof Error ? e.message : String(e));
+    }
+  }
   const retirados = useMemo(
     () => new Set((socios.data ?? []).filter((x) => x.estado === "inactivo").map((x) => x.id)),
     [socios.data],
@@ -39,6 +59,7 @@ export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void 
   const neto = s((f) => f.neto_a_recibir);
   const enNegativo = filas.filter((f) => f.neto_a_recibir < 0).length;
   const conMultas = filas.some((f) => f.utilidad_multas != null);
+  const nAceptadas = aceptadas ? filas.filter((f) => aceptadas.has(f.id)).length : 0;
 
   return (
     <InformeLayout
@@ -51,7 +72,14 @@ export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void 
       listo={!!data}
       onActualizar={reload}
       resumen={[
-        { label: "Socios a liquidar", valor: String(filas.length) },
+        aceptadas
+          ? {
+              label: "Socios a liquidar",
+              valor: String(filas.length),
+              detalle: `${nAceptadas} ya aceptaron su liquidación`,
+              tono: nAceptadas === filas.length && filas.length > 0 ? "bueno" : undefined,
+            }
+          : { label: "Socios a liquidar", valor: String(filas.length) },
         { label: "Aportes", valor: formatCOPCompacto(aportes) },
         { label: "Deducciones", valor: formatCOPCompacto(-deducciones) },
         {
@@ -114,9 +142,18 @@ export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void 
           porCobrar={ocultos.reduce((t, f) => t + f.deducc_prestamo, 0)}
           porDevolver={ocultos.reduce((t, f) => t + Math.max(0, f.neto_a_recibir), 0)}
         />
+        {aceptadas && (
+          <label className="flex w-fit items-center gap-2 text-xs text-[var(--color-muted)]" data-print="hide">
+            <input type="checkbox" checked={ocultarAceptadas} onChange={(e) => setOcultarAceptadas(e.target.checked)} />
+            Ocultar los que ya aceptaron ({nAceptadas} de {filas.length})
+          </label>
+        )}
+        {errorAceptada && <p className="text-xs text-[var(--color-destructive)]">{errorAceptada}</p>}
         {data && (
           <LiquidacionCard
-            filas={visibles}
+            filas={ocultarAceptadas && aceptadas ? visibles.filter((f) => !aceptadas.has(f.id)) : visibles}
+            aceptadas={aceptadas}
+            onAceptada={aceptadas ? (id, a) => void marcarAceptada(id, a) : undefined}
             onQuitar={(id) => setAQuitar(socios.data?.find((x) => x.id === id) ?? null)}
             onRecibo={setRecibo}
           />

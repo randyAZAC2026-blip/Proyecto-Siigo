@@ -1068,6 +1068,9 @@ const apiHttp = {
   cuadreCaja: (): Promise<CuadreCaja> => soloNube(),
   sociosListos: (): Promise<Set<number> | null> => soloNube(),
   marcarListo: (_socioId: number, _listo: boolean): Promise<{ ok: true }> => soloNube(),
+  /** Socios que aceptaron su liquidación (id → fecha); null si falta el SQL. */
+  liquidacionesAceptadas: (): Promise<Map<number, string> | null> => soloNube(),
+  marcarLiquidacionAceptada: (_socioId: number, _aceptada: boolean): Promise<{ ok: true }> => soloNube(),
   rubrosLiquidacion: (_socioId: number, _sin: RubroLiquidacion[]): Promise<{ ok: true }> => soloNube(),
   liquidaDesde: (_socioId: number, _periodoId: number | null): Promise<{ ok: true }> => soloNube(),
   interesesPendientesDeCelda: (_socioId: number, _periodoId: number): Promise<InteresPendiente[]> => soloNube(),

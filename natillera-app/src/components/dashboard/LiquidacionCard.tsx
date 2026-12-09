@@ -7,7 +7,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { formatCOP } from "@/lib/natillera/format";
+import { formatCOP, formatFechaCorta } from "@/lib/natillera/format";
 import type { Liquidacion, RubroLiquidacion } from "@/lib/dashboard/api";
 
 const NOMBRE_RUBRO: Record<RubroLiquidacion, string> = {
@@ -16,7 +16,10 @@ const NOMBRE_RUBRO: Record<RubroLiquidacion, string> = {
   actividades: "actividades",
   intereses: "intereses pagados",
 };
-import { ReceiptText } from "lucide-react";
+import { CheckCircle2, ReceiptText } from "lucide-react";
+
+/** Socio que ya aceptó su liquidación: fila verde. */
+const ACEPTADA_FILA = "bg-[#e3f1e7] hover:bg-[#d6ebdc]";
 import { BotonQuitarSocio } from "@/components/dashboard/RetiradosOcultos";
 import { actividadesEnLiquidacion, interesesEnLiquidacion, multasEnLiquidacion, rifaEnLiquidacion, resumenUtilidad } from "@/lib/natillera/rifaPolla";
 import { deduccionesExtra, resumenGastos } from "@/lib/natillera/deduccionesLiquidacion";
@@ -25,11 +28,17 @@ export function LiquidacionCard({
   filas,
   onQuitar,
   onRecibo,
+  aceptadas,
+  onAceptada,
 }: {
   filas: Liquidacion[];
   onQuitar?: (socioId: number) => void;
   /** Abre el recibo personal de liquidación del socio. */
   onRecibo?: (socioId: number) => void;
+  /** Socios que ya aceptaron su liquidación para pago (id → fecha). */
+  aceptadas?: Map<number, string> | null;
+  /** Botón ✓ al lado del nombre para marcar o desmarcar la aceptación. */
+  onAceptada?: (socioId: number, aceptada: boolean) => void;
 }) {
   const totales = filas.reduce(
     (acc, f) => ({
@@ -56,7 +65,7 @@ export function LiquidacionCard({
       <CardHeader>
         <CardTitle className="text-base">Detalle por socio</CardTitle>
         <CardDescription>
-          Aportes (+) menos deducciones (−). Neto en rojo: el socio queda debiendo a la natillera. * El préstamo incluye lo que deben los referidos que el socio recomendó.
+          Aportes (+) menos deducciones (−). Neto en rojo: el socio queda debiendo a la natillera.{onAceptada && " Con el ✓ al lado del nombre marcas al socio que ya aceptó su liquidación para pago (fila en verde)."} * El préstamo incluye lo que deben los referidos que el socio recomendó.
           {resumenUtilidad(filas) && <span className="mt-1 block">{resumenUtilidad(filas)}</span>}
           {resumenGastos(filas) && <span className="mt-1 block">{resumenGastos(filas)}</span>}
         </CardDescription>
@@ -99,10 +108,29 @@ export function LiquidacionCard({
                 (f) =>
                   f.total_aportes > 0 || f.deducc_prestamo > 0 || f.deducc_multas > 0 || extras.some((d) => d.valor(f) > 0),
               )
-              .map((f) => (
-                <TableRow key={f.id}>
-                  <TableCell className="font-medium text-xs">
+              .map((f) => {
+                const aceptada = aceptadas?.get(f.id);
+                return (
+                <TableRow key={f.id} data-aceptada={aceptada ? true : undefined} className={aceptada ? ACEPTADA_FILA : undefined}>
+                  <TableCell className={`font-medium text-xs ${aceptada ? "text-[#2e5c44]" : ""}`}>
                     <span className="flex items-center gap-1">
+                      {onAceptada && (
+                        <button
+                          type="button"
+                          data-print="hide"
+                          onClick={() => onAceptada(f.id, !aceptada)}
+                          title={aceptada ? `Quitar la marca: ${f.nombre} no ha aceptado` : `Marcar que ${f.nombre} aceptó su liquidación`}
+                          aria-label={aceptada ? `Quitar aceptada a ${f.nombre}` : `Marcar aceptada a ${f.nombre}`}
+                          aria-pressed={!!aceptada}
+                          className={`shrink-0 rounded p-0.5 ${
+                            aceptada
+                              ? "text-[var(--color-success)] hover:bg-white/50"
+                              : "text-[var(--color-muted)]/50 hover:bg-[var(--color-success)]/15 hover:text-[var(--color-success)]"
+                          }`}
+                        >
+                          <CheckCircle2 className="size-3.5" />
+                        </button>
+                      )}
                       {onRecibo ? (
                         <button
                           type="button"
@@ -118,6 +146,11 @@ export function LiquidacionCard({
                       )}
                       {onQuitar && <BotonQuitarSocio nombre={f.nombre} onClick={() => onQuitar(f.id)} />}
                     </span>
+                    {aceptada && (
+                      <span className="block text-[10px] font-normal text-[#2e5c44]">
+                        Aceptó su liquidación · {formatFechaCorta(aceptada)}
+                      </span>
+                    )}
                     {(f.para_la_casa ?? 0) > 0 && (
                       <span className="block text-[10px] text-[var(--color-muted)]" title={`No le cuentan: ${(f.liquida_sin ?? []).map((r) => NOMBRE_RUBRO[r]).join(", ")}`}>
                         Deja {formatCOP(f.para_la_casa ?? 0)} para la casa
@@ -168,7 +201,8 @@ export function LiquidacionCard({
                     {formatCOP(f.neto_a_recibir)}
                   </TableCell>
                 </TableRow>
-              ))}
+                );
+              })}
             <TableRow data-total className="bg-[var(--color-background)] hover:bg-[var(--color-background)]">
               <TableCell className="font-semibold">Total</TableCell>
               <TableCell className="text-right tabular-nums font-semibold text-xs border-l">
