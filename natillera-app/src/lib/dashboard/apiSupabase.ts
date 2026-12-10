@@ -19,6 +19,7 @@ import type {
   ResultadoEliminarPagoPrestamo,
   ResultadoCorregirPrestamo,
   CuadreCaja,
+  CajaContada,
   RubroLiquidacion,
   Resumen,
   Socio,
@@ -787,6 +788,62 @@ async function liquidacionesAceptadas(): Promise<Map<number, string> | null> {
   return new Map(
     (data ?? []).map((s: { id: number; liquidacion_aceptada_en: string }) => [s.id, s.liquidacion_aceptada_en]),
   );
+}
+
+const FALTA_PAGADA = "Falta correr en Supabase el archivo supabase-cuadre-liquidacion.sql para marcar liquidaciones pagadas.";
+
+/** Socios a los que ya se les pagó la liquidación; null si falta el SQL. */
+async function liquidacionesPagadas(): Promise<Set<number> | null> {
+  requireSupabaseEnv();
+  const { data, error } = await supabase.from("socios").select("id").not("liquidacion_pagada_en", "is", null);
+  if (error) {
+    if (/liquidacion_pagada_en/.test(error.message)) return null;
+    throw new Error(error.message);
+  }
+  return new Set((data ?? []).map((s: { id: number }) => s.id));
+}
+
+async function marcarLiquidacionPagada(socioId: number, pagada: boolean): Promise<{ ok: true }> {
+  requireSupabaseEnv();
+  const { error } = await supabase
+    .from("socios")
+    .update({ liquidacion_pagada_en: pagada ? new Date().toISOString() : null })
+    .eq("id", socioId);
+  if (error) throw new Error(/liquidacion_pagada_en/.test(error.message) ? FALTA_PAGADA : error.message);
+  return { ok: true };
+}
+
+/** Lo contado en caja (configuracion_natillera: caja_banco y caja_efectivo). */
+async function cajaContada(): Promise<CajaContada> {
+  requireSupabaseEnv();
+  const { data, error } = await supabase
+    .from("configuracion_natillera")
+    .select("clave, valor, descripcion")
+    .in("clave", ["caja_banco", "caja_efectivo"]);
+  if (error) throw new Error(error.message);
+  const fila = (c: string) => (data ?? []).find((x: { clave: string }) => x.clave === c) as
+    | { valor: number | string; descripcion: string | null }
+    | undefined;
+  const b = fila("caja_banco");
+  const e = fila("caja_efectivo");
+  return {
+    banco: b ? Number(b.valor) : null,
+    efectivo: e ? Number(e.valor) : null,
+    efectivoQuien: e?.descripcion ?? null,
+  };
+}
+
+async function guardarCaja(clave: "caja_banco" | "caja_efectivo", valor: number, descripcion?: string): Promise<{ ok: true }> {
+  requireSupabaseEnv();
+  const fila: { clave: string; valor: number; actualizado_en: string; descripcion?: string } = {
+    clave,
+    valor,
+    actualizado_en: new Date().toISOString(),
+  };
+  if (descripcion !== undefined) fila.descripcion = descripcion;
+  const { error } = await supabase.from("configuracion_natillera").upsert(fila, { onConflict: "clave" });
+  if (error) throw new Error(error.message);
+  return { ok: true };
 }
 
 async function marcarLiquidacionAceptada(socioId: number, aceptada: boolean): Promise<{ ok: true }> {
@@ -2606,6 +2663,10 @@ export const apiSupabase = {
   marcarListo,
   liquidacionesAceptadas,
   marcarLiquidacionAceptada,
+  liquidacionesPagadas,
+  marcarLiquidacionPagada,
+  cajaContada,
+  guardarCaja,
   crearInteresPendiente,
   marcarInteresPendiente,
   borrarInteresPendiente,

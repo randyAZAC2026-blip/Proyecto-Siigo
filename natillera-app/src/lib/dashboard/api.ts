@@ -482,6 +482,14 @@ export interface MarcaValidacion {
 
 /** Conceptos que se arman como matriz socio × mes desde las transacciones. */
 /** Cuadre de caja: cuánto dinero debe haber, dónde debe estar y qué dice el banco. */
+/** Lo contado en caja para el cuadre de la liquidación. */
+export interface CajaContada {
+  banco: number | null;
+  efectivo: number | null;
+  /** Quién tiene el efectivo. */
+  efectivoQuien: string | null;
+}
+
 export interface CuadreCaja {
   fuentes: {
     ahorro: number;
@@ -1071,6 +1079,12 @@ const apiHttp = {
   /** Socios que aceptaron su liquidación (id → fecha); null si falta el SQL. */
   liquidacionesAceptadas: (): Promise<Map<number, string> | null> => soloNube(),
   marcarLiquidacionAceptada: (_socioId: number, _aceptada: boolean): Promise<{ ok: true }> => soloNube(),
+  /** Socios a los que ya se les pagó la liquidación; null si falta el SQL. */
+  liquidacionesPagadas: (): Promise<Set<number> | null> => soloNube(),
+  marcarLiquidacionPagada: (_socioId: number, _pagada: boolean): Promise<{ ok: true }> => soloNube(),
+  /** Lo contado en caja (banco y efectivo); null si aún no se ha guardado. */
+  cajaContada: (): Promise<CajaContada> => soloNube(),
+  guardarCaja: (_clave: "caja_banco" | "caja_efectivo", _valor: number, _descripcion?: string): Promise<{ ok: true }> => soloNube(),
   rubrosLiquidacion: (_socioId: number, _sin: RubroLiquidacion[]): Promise<{ ok: true }> => soloNube(),
   liquidaDesde: (_socioId: number, _periodoId: number | null): Promise<{ ok: true }> => soloNube(),
   interesesPendientesDeCelda: (_socioId: number, _periodoId: number): Promise<InteresPendiente[]> => soloNube(),

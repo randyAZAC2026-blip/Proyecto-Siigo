@@ -5,6 +5,7 @@ import { InformeLayout } from "@/components/informes/InformeLayout";
 import { api, type CuadreCaja } from "@/lib/dashboard/api";
 import { useApi } from "@/lib/dashboard/useApi";
 import { formatCOP, formatCOPCompacto, formatFechaCorta, parseCOP } from "@/lib/natillera/format";
+import { AlcanzaLiquidacion } from "@/components/cuadre/AlcanzaLiquidacion";
 
 type Signo = "+" | "−" | "=";
 
@@ -139,6 +140,9 @@ export function CuadreCajaPage() {
           : undefined
       }
     >
+      <div className="mb-4">
+        <AlcanzaLiquidacion />
+      </div>
       {c && r && (
         <div className="grid gap-4 lg:grid-cols-3">
           <Bloque titulo="1. ¿Cuánto dinero debe haber?" descripcion="Todo lo que ha entrado a la natillera, menos lo que ya salió en premios y gastos del banco.">
