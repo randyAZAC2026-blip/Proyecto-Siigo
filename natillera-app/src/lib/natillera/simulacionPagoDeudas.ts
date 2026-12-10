@@ -4,7 +4,7 @@ import type { Liquidacion } from "@/lib/dashboard/api";
 export interface SimulacionSocio {
   /** Lo que recibiría (o seguiría debiendo) en la simulación. */
   neto: number;
-  /** Lo que paga en efectivo (solo los que quedan debiendo). */
+  /** Lo que paga en efectivo: el saldo negativo de su neto (solo los que quedan debiendo). */
   paga: number;
   /** Lo que le sube por el reparto de lo que pagan los demás. */
   reparto: number;
@@ -23,10 +23,9 @@ export interface SimulacionPagos {
 const n = (v: unknown) => Number(v ?? 0);
 
 /**
- * Simula que todos los que deben pagan lo que deben: préstamos, multas,
- * intereses y actividades pendientes.
- *  · Al que queda debiendo (neto negativo) le queda su ahorro + utilidades
- *    − administración − gastos: la columna muestra eso y cuánto paga.
+ * Simula que los que quedan debiendo en la liquidación (neto negativo) pagan
+ * ese saldo: quedan en cero y con eso quedan cubiertas todas sus deudas.
+ *  · La columna muestra lo que paga cada uno (el saldo negativo del neto).
  *  · Los intereses pendientes cobrados se reparten entre todos según el
  *    ahorro; las actividades pendientes, según la utilidad de actividades de
  *    cada uno (lo que vendió; es aproximado).
@@ -53,9 +52,8 @@ export function simularPagoDeudas(filas: Liquidacion[]): SimulacionPagos {
     const extraAct = sin.includes("actividades") ? 0 : Math.round(parteAct);
     if (sin.includes("intereses")) contador += parteInt;
     if (sin.includes("actividades")) contador += parteAct;
-    const deudas =
-      n(f.deducc_prestamo) + n(f.deducc_multas) + n(f.deducc_intereses_pendientes) + n(f.deducc_actividades_pendientes);
-    const paga = f.neto_a_recibir < 0 ? deudas : 0;
+    // Paga solo lo que le queda debiendo después de liquidar (no todas sus deudas).
+    const paga = f.neto_a_recibir < 0 ? -f.neto_a_recibir : 0;
     porSocio.set(f.id, { neto: f.neto_a_recibir + paga + extraInt + extraAct, paga, reparto: extraInt + extraAct });
   }
   return { porSocio, intereses, actividades, contador: Math.round(contador) };

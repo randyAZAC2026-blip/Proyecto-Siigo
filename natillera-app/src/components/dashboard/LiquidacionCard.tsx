@@ -92,7 +92,7 @@ export function LiquidacionCard({
                 <TableHead
                   rowSpan={2}
                   className="text-right border-l bg-[#f3f8f4]"
-                  title="Si todos los que deben pagan: al que queda debiendo le queda su ahorro + utilidades − administración − gastos; los intereses y actividades pendientes que se cobran se reparten entre todos."
+                  title="Si los que quedan debiendo pagan el saldo de su neto a recibir: quedan en cero, y los intereses y actividades pendientes que con eso se cubren se reparten entre todos."
                 >
                   Si los que deben pagan
                 </TableHead>
