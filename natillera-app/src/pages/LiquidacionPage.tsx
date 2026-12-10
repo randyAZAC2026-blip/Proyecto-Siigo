@@ -39,6 +39,24 @@ export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void 
       setErrorAceptada(e instanceof Error ? e.message : String(e));
     }
   }
+  // Socios a los que ya se les pagó la liquidación: su neto queda en cero. null: falta el SQL.
+  const pagadasQ = useApi(() => api.liquidacionesPagadas(), []);
+  const [pagadasLocal, setPagadasLocal] = useState<Set<number> | null>(null);
+  const pagadas = pagadasLocal ?? pagadasQ.data ?? null;
+  async function marcarPagada(socioId: number, pagada: boolean) {
+    const antes = pagadas;
+    const nuevo = new Set(antes ?? []);
+    if (pagada) nuevo.add(socioId);
+    else nuevo.delete(socioId);
+    setPagadasLocal(nuevo);
+    setErrorAceptada(null);
+    try {
+      await api.marcarLiquidacionPagada(socioId, pagada);
+    } catch (e) {
+      setPagadasLocal(antes);
+      setErrorAceptada(e instanceof Error ? e.message : String(e));
+    }
+  }
   const retirados = useMemo(
     () => new Set((socios.data ?? []).filter((x) => x.estado === "inactivo").map((x) => x.id)),
     [socios.data],
@@ -58,7 +76,11 @@ export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void 
   const deducciones = s(
     (f) => f.deducc_prestamo + f.deducc_multas + extras.reduce((t, d) => t + d.valor(f), 0),
   );
-  const neto = s((f) => f.neto_a_recibir);
+  // Neto pendiente de pago: a los que ya se les pagó les queda en cero.
+  const pendiente = (f: (typeof filas)[number]) => (pagadas?.has(f.id) ? 0 : f.neto_a_recibir);
+  const neto = s(pendiente);
+  const yaPagado = s((f) => (pagadas?.has(f.id) ? f.neto_a_recibir : 0));
+  const nPagadas = pagadas ? filas.filter((f) => pagadas.has(f.id)).length : 0;
   const enNegativo = filas.filter((f) => f.neto_a_recibir < 0).length;
   const conMultas = filas.some((f) => f.utilidad_multas != null);
   const nAceptadas = aceptadas ? filas.filter((f) => aceptadas.has(f.id)).length : 0;
@@ -66,7 +88,7 @@ export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void 
   const conAdmin = filas.filter((f) => Number(f.deducc_administracion ?? 0) > 0);
   const administracion = s((f) => Number(f.deducc_administracion ?? 0));
   const cuotas = new Set(conAdmin.map((f) => Number(f.deducc_administracion)));
-  const aFavor = s((f) => Math.max(0, f.neto_a_recibir));
+  const aFavor = s((f) => Math.max(0, pendiente(f)));
   // También son del contador: las multas pagadas y las utilidades que no les tocan a algunos socios.
   const multasContador = Math.max(0, ...(data ?? []).map((f) => Number(f.multas_pagadas_total ?? 0)));
   const sinDerecho = (data ?? []).reduce((t, f) => t + Number(f.para_la_casa ?? 0), 0);
@@ -98,7 +120,9 @@ export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void 
         {
           label: "Neto a pagar",
           valor: formatCOPCompacto(neto),
-          detalle: enNegativo > 0 ? `${enNegativo} socios quedan debiendo` : "Ningún socio queda debiendo",
+          detalle:
+            (nPagadas > 0 ? `${nPagadas} ya pagados (${formatCOPCompacto(yaPagado)}) · ` : "") +
+            (enNegativo > 0 ? `${enNegativo} socios quedan debiendo` : "Ningún socio queda debiendo"),
           tono: enNegativo > 0 ? "alerta" : "bueno",
         },
         ...(contador > 0
@@ -120,6 +144,7 @@ export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void 
             { titulo: "Multas", tipo: "moneda" },
             ...extras.map((d) => ({ titulo: d.largo, tipo: "moneda" as const })),
             { titulo: "Neto a recibir", tipo: "moneda" },
+            { titulo: "Ya pagado", tipo: "moneda" },
             { titulo: "Si los que deben pagan", tipo: "moneda" },
           ],
           filas: filas.map((f) => [
@@ -133,8 +158,9 @@ export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void 
             -f.deducc_prestamo,
             -f.deducc_multas,
             ...extras.map((d) => -d.valor(f)),
-            f.neto_a_recibir,
-            simulacion?.porSocio.get(f.id)?.neto ?? f.neto_a_recibir,
+            pendiente(f),
+            pagadas?.has(f.id) ? f.neto_a_recibir : 0,
+            pagadas?.has(f.id) ? 0 : (simulacion?.porSocio.get(f.id)?.neto ?? f.neto_a_recibir),
           ]),
           totales: [
             "TOTAL",
@@ -148,7 +174,8 @@ export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void 
             -s((f) => f.deducc_multas),
             ...extras.map((d) => -s((f) => d.valor(f))),
             neto,
-            s((f) => simulacion?.porSocio.get(f.id)?.neto ?? f.neto_a_recibir),
+            yaPagado,
+            s((f) => (pagadas?.has(f.id) ? 0 : (simulacion?.porSocio.get(f.id)?.neto ?? f.neto_a_recibir))),
           ],
         },
         ...(contador > 0
@@ -201,6 +228,8 @@ export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void 
             aceptadas={aceptadas}
             onAceptada={aceptadas ? (id, a) => void marcarAceptada(id, a) : undefined}
             simulacion={simulacion?.porSocio}
+            pagadas={pagadas}
+            onPagada={pagadas ? (id, p) => void marcarPagada(id, p) : undefined}
             onQuitar={(id) => setAQuitar(socios.data?.find((x) => x.id === id) ?? null)}
             onRecibo={setRecibo}
           />

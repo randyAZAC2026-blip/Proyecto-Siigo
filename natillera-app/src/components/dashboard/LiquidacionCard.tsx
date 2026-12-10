@@ -7,23 +7,17 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { formatCOP, formatFechaCorta } from "@/lib/natillera/format";
-import type { Liquidacion, RubroLiquidacion } from "@/lib/dashboard/api";
+import { formatCOP } from "@/lib/natillera/format";
+import type { Liquidacion } from "@/lib/dashboard/api";
 import type { SimulacionSocio } from "@/lib/natillera/simulacionPagoDeudas";
-
-const NOMBRE_RUBRO: Record<RubroLiquidacion, string> = {
-  rifa: "utilidad rifa",
-  multas: "utilidad multas",
-  actividades: "actividades",
-  intereses: "intereses pagados",
-};
-import { CheckCircle2, ReceiptText } from "lucide-react";
+import { CeldaSocioLiquidacion } from "@/components/dashboard/CeldaSocioLiquidacion";
+import { actividadesEnLiquidacion, interesesEnLiquidacion, multasEnLiquidacion, rifaEnLiquidacion, resumenUtilidad } from "@/lib/natillera/rifaPolla";
+import { deduccionesExtra, resumenGastos } from "@/lib/natillera/deduccionesLiquidacion";
 
 /** Socio que ya aceptó su liquidación: fila verde. */
 const ACEPTADA_FILA = "bg-[#e3f1e7] hover:bg-[#d6ebdc]";
-import { BotonQuitarSocio } from "@/components/dashboard/RetiradosOcultos";
-import { actividadesEnLiquidacion, interesesEnLiquidacion, multasEnLiquidacion, rifaEnLiquidacion, resumenUtilidad } from "@/lib/natillera/rifaPolla";
-import { deduccionesExtra, resumenGastos } from "@/lib/natillera/deduccionesLiquidacion";
+/** Liquidación ya pagada: fila verde más fuerte y neto en cero. */
+const PAGADA_FILA = "bg-[#cfe7d6] hover:bg-[#c2dfcb]";
 
 export function LiquidacionCard({
   filas,
@@ -32,6 +26,8 @@ export function LiquidacionCard({
   aceptadas,
   onAceptada,
   simulacion,
+  pagadas,
+  onPagada,
 }: {
   filas: Liquidacion[];
   onQuitar?: (socioId: number) => void;
@@ -43,6 +39,10 @@ export function LiquidacionCard({
   onAceptada?: (socioId: number, aceptada: boolean) => void;
   /** Columna "Si los que deben pagan" (ver simularPagoDeudas). */
   simulacion?: Map<number, SimulacionSocio> | null;
+  /** Socios a los que ya se les pagó la liquidación: su neto queda en cero. */
+  pagadas?: Set<number> | null;
+  /** Botón 💵 al lado del nombre para marcar o desmarcar el pago. */
+  onPagada?: (socioId: number, pagada: boolean) => void;
 }) {
   const totales = filas.reduce(
     (acc, f) => ({
@@ -54,7 +54,7 @@ export function LiquidacionCard({
       aportes: acc.aportes + f.total_aportes,
       prestamos: acc.prestamos + f.deducc_prestamo,
       multas: acc.multas + f.deducc_multas,
-      neto: acc.neto + f.neto_a_recibir,
+      neto: acc.neto + (pagadas?.has(f.id) ? 0 : f.neto_a_recibir),
     }),
     { ahorro: 0, actividades: 0, rifa: 0, utilMultas: 0, intereses: 0, aportes: 0, prestamos: 0, multas: 0, neto: 0 },
   );
@@ -69,7 +69,7 @@ export function LiquidacionCard({
       <CardHeader>
         <CardTitle className="text-base">Detalle por socio</CardTitle>
         <CardDescription>
-          Aportes (+) menos deducciones (−). Neto en rojo: el socio queda debiendo a la natillera.{onAceptada && " Con el ✓ al lado del nombre marcas al socio que ya aceptó su liquidación para pago (fila en verde)."} * El préstamo incluye lo que deben los referidos que el socio recomendó.
+          Aportes (+) menos deducciones (−). Neto en rojo: el socio queda debiendo a la natillera.{onAceptada && " Con el ✓ al lado del nombre marcas al socio que ya aceptó su liquidación (fila en verde)."}{onPagada && " Con el 💵 marcas a quien ya se le pagó: su neto queda en cero y sale de los totales pendientes."} * El préstamo incluye lo que deben los referidos que el socio recomendó.
           {resumenUtilidad(filas) && <span className="mt-1 block">{resumenUtilidad(filas)}</span>}
           {resumenGastos(filas) && <span className="mt-1 block">{resumenGastos(filas)}</span>}
         </CardDescription>
@@ -123,53 +123,24 @@ export function LiquidacionCard({
               )
               .map((f) => {
                 const aceptada = aceptadas?.get(f.id);
+                const pagada = pagadas?.has(f.id) ?? false;
+                const neto = pagada ? 0 : f.neto_a_recibir;
                 return (
-                <TableRow key={f.id} data-aceptada={aceptada ? true : undefined} className={aceptada ? ACEPTADA_FILA : undefined}>
-                  <TableCell className={`font-medium text-xs ${aceptada ? "text-[#2e5c44]" : ""}`}>
-                    <span className="flex items-center gap-1">
-                      {onAceptada && (
-                        <button
-                          type="button"
-                          data-print="hide"
-                          onClick={() => onAceptada(f.id, !aceptada)}
-                          title={aceptada ? `Quitar la marca: ${f.nombre} no ha aceptado` : `Marcar que ${f.nombre} aceptó su liquidación`}
-                          aria-label={aceptada ? `Quitar aceptada a ${f.nombre}` : `Marcar aceptada a ${f.nombre}`}
-                          aria-pressed={!!aceptada}
-                          className={`shrink-0 rounded p-0.5 ${
-                            aceptada
-                              ? "text-[var(--color-success)] hover:bg-white/50"
-                              : "text-[var(--color-muted)]/50 hover:bg-[var(--color-success)]/15 hover:text-[var(--color-success)]"
-                          }`}
-                        >
-                          <CheckCircle2 className="size-3.5" />
-                        </button>
-                      )}
-                      {onRecibo ? (
-                        <button
-                          type="button"
-                          onClick={() => onRecibo(f.id)}
-                          title={`Recibo de liquidación de ${f.nombre}`}
-                          className="inline-flex items-center gap-1 text-left hover:text-[var(--color-primary)] hover:underline"
-                        >
-                          <ReceiptText className="size-3 shrink-0 text-[var(--color-muted)]" />
-                          {f.nombre}
-                        </button>
-                      ) : (
-                        f.nombre
-                      )}
-                      {onQuitar && <BotonQuitarSocio nombre={f.nombre} onClick={() => onQuitar(f.id)} />}
-                    </span>
-                    {aceptada && (
-                      <span className="block text-[10px] font-normal text-[#2e5c44]">
-                        Aceptó su liquidación · {formatFechaCorta(aceptada)}
-                      </span>
-                    )}
-                    {(f.para_la_casa ?? 0) > 0 && (
-                      <span className="block text-[10px] text-[var(--color-muted)]" title={`No le cuentan: ${(f.liquida_sin ?? []).map((r) => NOMBRE_RUBRO[r]).join(", ")}`}>
-                        Deja {formatCOP(f.para_la_casa ?? 0)} para el contador
-                      </span>
-                    )}
-                  </TableCell>
+                <TableRow
+                  key={f.id}
+                  data-aceptada={aceptada ? true : undefined}
+                  data-pagada={pagada || undefined}
+                  className={pagada ? PAGADA_FILA : aceptada ? ACEPTADA_FILA : undefined}
+                >
+                  <CeldaSocioLiquidacion
+                    f={f}
+                    aceptada={aceptada}
+                    pagada={pagada}
+                    onAceptada={onAceptada}
+                    onPagada={onPagada}
+                    onRecibo={onRecibo}
+                    onQuitar={onQuitar}
+                  />
                   <TableCell className="text-right tabular-nums text-xs border-l">
                     {formatCOP(f.ahorro)}
                   </TableCell>
@@ -208,13 +179,15 @@ export function LiquidacionCard({
                   ))}
                   <TableCell
                     className={`text-right tabular-nums font-semibold border-l ${
-                      f.neto_a_recibir < 0 ? "text-[var(--color-destructive)]" : "text-[var(--color-success)]"
+                      neto < 0 ? "text-[var(--color-destructive)]" : "text-[var(--color-success)]"
                     }`}
+                    title={pagada ? `Ya se le pagó ${formatCOP(f.neto_a_recibir)}` : undefined}
                   >
-                    {formatCOP(f.neto_a_recibir)}
+                    {formatCOP(neto)}
+                    {pagada && <span className="block text-[10px] font-normal text-[var(--color-muted)]">pagado</span>}
                   </TableCell>
                   {simulacion && (() => {
-                    const sim = simulacion.get(f.id);
+                    const sim = pagada ? { neto: 0, paga: 0 } : simulacion.get(f.id);
                     if (!sim) return <TableCell className="border-l bg-[#f3f8f4]" />;
                     return (
                       <TableCell
@@ -272,7 +245,7 @@ export function LiquidacionCard({
               </TableCell>
               {simulacion && (
                 <TableCell className="text-right tabular-nums font-semibold border-l bg-[#e9f2eb] text-[var(--color-success)]">
-                  {formatCOP(filas.reduce((t, f) => t + (simulacion.get(f.id)?.neto ?? 0), 0))}
+                  {formatCOP(filas.reduce((t, f) => t + (pagadas?.has(f.id) ? 0 : (simulacion.get(f.id)?.neto ?? 0)), 0))}
                 </TableCell>
               )}
             </TableRow>
