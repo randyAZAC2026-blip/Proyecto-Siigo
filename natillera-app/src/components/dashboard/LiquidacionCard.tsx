@@ -92,7 +92,7 @@ export function LiquidacionCard({
                 <TableHead
                   rowSpan={2}
                   className="text-right border-l bg-[#f3f8f4]"
-                  title="Si los que quedan debiendo pagan el saldo de su neto a recibir: quedan en cero, y los intereses y actividades pendientes que con eso se cubren se reparten entre todos."
+                  title="Si los que quedan debiendo pagan el saldo de su neto a recibir: quedan en cero. A los demás no les cambia nada (los pendientes no se reparten por ahora)."
                 >
                   Si los que deben pagan
                 </TableHead>
@@ -219,10 +219,7 @@ export function LiquidacionCard({
                     return (
                       <TableCell
                         className="text-right tabular-nums border-l bg-[#f3f8f4]"
-                        title={
-                          (sim.paga > 0 ? `Paga ${formatCOP(sim.paga)} de lo que debe. ` : "") +
-                          (sim.reparto > 0 ? `Le suben ${formatCOP(sim.reparto)} por lo que pagan los demás.` : "")
-                        }
+                        title={sim.paga > 0 ? `Paga ${formatCOP(sim.paga)} y queda en cero.` : undefined}
                       >
                         <span className={`font-semibold ${sim.neto < 0 ? "text-[var(--color-destructive)]" : "text-[var(--color-success)]"}`}>
                           {formatCOP(sim.neto)}
