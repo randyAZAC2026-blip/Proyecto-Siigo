@@ -7,6 +7,7 @@ import { InformeLayout } from "@/components/informes/InformeLayout";
 import { LiquidacionCard } from "@/components/dashboard/LiquidacionCard";
 import { RetiradosOcultos } from "@/components/dashboard/RetiradosOcultos";
 import { QuitarSocioModal } from "@/components/dashboard/QuitarSocioModal";
+import { ContadorAdministracion } from "@/components/dashboard/ContadorAdministracion";
 import { ReciboLiquidacionModal } from "@/components/estado/ReciboLiquidacionModal";
 import { multasEnLiquidacion, rifaEnLiquidacion } from "@/lib/natillera/rifaPolla";
 import { deduccionesExtra } from "@/lib/natillera/deduccionesLiquidacion";
@@ -60,6 +61,11 @@ export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void 
   const enNegativo = filas.filter((f) => f.neto_a_recibir < 0).length;
   const conMultas = filas.some((f) => f.utilidad_multas != null);
   const nAceptadas = aceptadas ? filas.filter((f) => aceptadas.has(f.id)).length : 0;
+  // La administración que se descuenta a cada socio es para el contador.
+  const conAdmin = filas.filter((f) => Number(f.deducc_administracion ?? 0) > 0);
+  const administracion = s((f) => Number(f.deducc_administracion ?? 0));
+  const cuotas = new Set(conAdmin.map((f) => Number(f.deducc_administracion)));
+  const aFavor = s((f) => Math.max(0, f.neto_a_recibir));
 
   return (
     <InformeLayout
@@ -88,6 +94,9 @@ export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void 
           detalle: enNegativo > 0 ? `${enNegativo} socios quedan debiendo` : "Ningún socio queda debiendo",
           tono: enNegativo > 0 ? "alerta" : "bueno",
         },
+        ...(administracion > 0
+          ? [{ label: "Contador", valor: formatCOPCompacto(administracion), detalle: "Recibe la administración" }]
+          : []),
       ]}
       excel={() => [
         {
@@ -132,6 +141,23 @@ export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void 
             neto,
           ],
         },
+        ...(administracion > 0
+          ? [
+              {
+                nombre: "Contador",
+                columnas: [
+                  { titulo: "Concepto", tipo: "texto" as const, ancho: 40 },
+                  { titulo: "Socios", tipo: "numero" as const },
+                  { titulo: "Valor", tipo: "moneda" as const },
+                ],
+                filas: [
+                  ["A los socios con saldo a favor", filas.filter((f) => f.neto_a_recibir > 0).length, aFavor],
+                  ["Contador (recibe la administración)", conAdmin.length, administracion],
+                ],
+                totales: ["TOTAL A PAGAR", "", aFavor + administracion],
+              },
+            ]
+          : []),
       ]}
     >
       <div className="space-y-3">
@@ -149,6 +175,12 @@ export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void 
           </label>
         )}
         {errorAceptada && <p className="text-xs text-[var(--color-destructive)]">{errorAceptada}</p>}
+        <ContadorAdministracion
+          administracion={administracion}
+          socios={conAdmin.length}
+          cuota={cuotas.size === 1 ? [...cuotas][0] : null}
+          aSocios={aFavor}
+        />
         {data && (
           <LiquidacionCard
             filas={ocultarAceptadas && aceptadas ? visibles.filter((f) => !aceptadas.has(f.id)) : visibles}
