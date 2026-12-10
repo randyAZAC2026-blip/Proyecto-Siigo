@@ -1,4 +1,5 @@
 import type { Liquidacion, Socio } from "@/lib/dashboard/api";
+import { repartirAdministracion } from "@/lib/natillera/repartoAdministracion";
 
 export interface RenglonSocio {
   id: number;
@@ -14,7 +15,12 @@ export interface CuadreLiquidacion {
   aPagar: (RenglonSocio & { pagada: boolean })[];
   /** Lo que falta por pagar a socios (sin los ya pagados). */
   aPagarTotal: number;
+  /** Administración total descontada (se divide entre digitador y contador). */
+  administracionTotal: number;
+  /** Contador: 80 % de la administración + multas pagadas + utilidades sin derecho. */
   contador: { administracion: number; multas: number; sinDerecho: number; total: number };
+  /** Digitador: 20 % de la administración. */
+  digitador: number;
   /** Retirados: aparte (no entran en el resultado). */
   retirados: { porPagar: number; porCobrar: number };
 }
@@ -45,13 +51,16 @@ export function cuadreLiquidacion(liq: Liquidacion[], socios: Socio[], pagadas: 
   const administracion = activos.reduce((t, f) => t + n(f.deducc_administracion), 0);
   const multas = Math.max(0, ...liq.map((f) => n(f.multas_pagadas_total)));
   const sinDerecho = liq.reduce((t, f) => t + n(f.para_la_casa), 0);
+  const adm = repartirAdministracion(administracion);
 
   return {
     porCobrar,
     porCobrarTotal: porCobrar.reduce((t, r) => t + r.valor, 0),
     aPagar,
     aPagarTotal: aPagar.filter((r) => !r.pagada).reduce((t, r) => t + r.valor, 0),
-    contador: { administracion, multas, sinDerecho, total: administracion + multas + sinDerecho },
+    administracionTotal: administracion,
+    contador: { administracion: adm.contador, multas, sinDerecho, total: adm.contador + multas + sinDerecho },
+    digitador: adm.digitador,
     retirados: {
       porPagar: retirados.reduce((t, f) => t + Math.max(0, f.neto_a_recibir), 0),
       porCobrar: retirados.reduce((t, f) => t + Math.max(0, -f.neto_a_recibir), 0),

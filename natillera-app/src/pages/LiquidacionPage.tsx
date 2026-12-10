@@ -12,6 +12,7 @@ import { ReciboLiquidacionModal } from "@/components/estado/ReciboLiquidacionMod
 import { multasEnLiquidacion, rifaEnLiquidacion } from "@/lib/natillera/rifaPolla";
 import { deduccionesExtra } from "@/lib/natillera/deduccionesLiquidacion";
 import { simularPagoDeudas } from "@/lib/natillera/simulacionPagoDeudas";
+import { repartirAdministracion } from "@/lib/natillera/repartoAdministracion";
 
 export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void }) {
   const { data, loading, error, reload } = useApi(() => api.liquidacion(), []);
@@ -92,14 +93,16 @@ export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void 
   // También son del contador: las multas pagadas y las utilidades que no les tocan a algunos socios.
   const multasContador = Math.max(0, ...(data ?? []).map((f) => Number(f.multas_pagadas_total ?? 0)));
   const sinDerecho = (data ?? []).reduce((t, f) => t + Number(f.para_la_casa ?? 0), 0);
-  const contador = administracion + multasContador + sinDerecho;
+  // La administración se divide: 20 % digitador, 80 % contador.
+  const adm = repartirAdministracion(administracion);
+  const contador = adm.contador + multasContador + sinDerecho;
   // Columna "Si los que deben pagan": se calcula con todos los socios (también retirados).
   const simulacion = useMemo(() => (data ? simularPagoDeudas(data) : null), [data]);
 
   return (
     <InformeLayout
       titulo="Liquidación"
-      descripcion="Si el ciclo se cerrara hoy: cada socio recibe su ahorro, la utilidad de actividades (vendido menos premios, por cada boleta que vendió) y su parte de las utilidades (rifa polla e intereses de préstamos que pagaron todos, según su ahorro; las multas pagadas son para el contador), menos lo que debe (saldo de préstamo, multas, intereses pendientes, administración y su parte de los gastos del banco). En el recibo de cada socio se le pueden quitar los rubros a los que no tiene derecho (quedan para el contador). La administración también es para el contador."
+      descripcion="Si el ciclo se cerrara hoy: cada socio recibe su ahorro, la utilidad de actividades (vendido menos premios, por cada boleta que vendió) y su parte de las utilidades (rifa polla e intereses de préstamos que pagaron todos, según su ahorro; las multas pagadas son para el contador), menos lo que debe (saldo de préstamo, multas, intereses pendientes, administración y su parte de los gastos del banco). En el recibo de cada socio se le pueden quitar los rubros a los que no tiene derecho (quedan para el contador). La administración se divide: 20 % digitador y 80 % contador."
       Icon={Wallet}
       horizontal
       cargando={loading}
@@ -126,8 +129,9 @@ export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void 
           tono: enNegativo > 0 ? "alerta" : "bueno",
         },
         ...(contador > 0
-          ? [{ label: "Contador", valor: formatCOPCompacto(contador), detalle: "Administración, multas y utilidades sin derecho" }]
+          ? [{ label: "Contador", valor: formatCOPCompacto(contador), detalle: "80 % administración, multas y utilidades sin derecho" }]
           : []),
+        ...(adm.digitador > 0 ? [{ label: "Digitador", valor: formatCOPCompacto(adm.digitador), detalle: "20 % de la administración" }] : []),
       ]}
       excel={() => [
         {
@@ -181,7 +185,7 @@ export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void 
         ...(contador > 0
           ? [
               {
-                nombre: "Contador",
+                nombre: "Contador y digitador",
                 columnas: [
                   { titulo: "Concepto", tipo: "texto" as const, ancho: 40 },
                   { titulo: "Socios", tipo: "numero" as const },
@@ -189,11 +193,12 @@ export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void 
                 ],
                 filas: [
                   ["A los socios con saldo a favor", filas.filter((f) => f.neto_a_recibir > 0).length, aFavor],
-                  ["Contador: administración", conAdmin.length, administracion],
+                  ["Contador: 80 % de la administración", conAdmin.length, adm.contador],
                   ["Contador: multas pagadas", "", multasContador],
                   ["Contador: utilidades que no les tocan a algunos socios", "", sinDerecho],
+                  ["Digitador: 20 % de la administración", conAdmin.length, adm.digitador],
                 ],
-                totales: ["TOTAL A PAGAR", "", aFavor + contador],
+                totales: ["TOTAL A PAGAR", "", aFavor + contador + adm.digitador],
               },
             ]
           : []),

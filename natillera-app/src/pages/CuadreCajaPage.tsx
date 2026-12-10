@@ -27,7 +27,7 @@ export function CuadreCajaPage() {
   const base = liq.data && socios.data && caja.data ? cuadreLiquidacion(liq.data, socios.data, pagadas) : null;
   const disponible = (caja.data?.banco ?? 0) + (caja.data?.efectivo ?? 0);
   const r = base
-    ? { ...base, disponible, tendria: disponible + base.porCobrarTotal, pagos: base.aPagarTotal + base.contador.total }
+    ? { ...base, disponible, tendria: disponible + base.porCobrarTotal, pagos: base.aPagarTotal + base.contador.total + base.digitador }
     : null;
   const quien = quienLocal ?? caja.data?.efectivoQuien ?? "";
 
@@ -68,7 +68,7 @@ export function CuadreCajaPage() {
   return (
     <InformeLayout
       titulo="Cuadre de caja"
-      descripcion="¿Alcanza para pagar la liquidación? Banco y efectivo contados, lo que deben los socios que quedan debiendo, lo que falta por pagar a los socios y lo que recibe el contador."
+      descripcion="¿Alcanza para pagar la liquidación? Banco y efectivo contados, lo que deben los socios que quedan debiendo, lo que falta por pagar a los socios y lo que reciben el contador y el digitador."
       Icon={Scale}
       cargando={liq.loading || socios.loading || caja.loading}
       error={liq.error ?? socios.error ?? caja.error}
@@ -79,7 +79,7 @@ export function CuadreCajaPage() {
           ? [
               { label: "Disponible hoy", valor: formatCOPCompacto(r.disponible), detalle: "Banco + efectivo" },
               { label: "Cuentas por cobrar", valor: formatCOPCompacto(r.porCobrarTotal), detalle: `${r.porCobrar.length} ${r.porCobrar.length === 1 ? "socio" : "socios"}` },
-              { label: "Falta por pagar", valor: formatCOPCompacto(r.pagos), detalle: "Socios + contador" },
+              { label: "Falta por pagar", valor: formatCOPCompacto(r.pagos), detalle: "Socios + contador + digitador" },
               {
                 label: "Si los que deben pagan",
                 valor: formatCOPCompacto(Math.abs(r.tendria - r.pagos)),
@@ -105,7 +105,8 @@ export function CuadreCajaPage() {
                   ["Cuentas por cobrar", r.porCobrarTotal],
                   ["Tendría que haber", r.tendria],
                   ["Falta por pagar a los socios", -r.aPagarTotal],
-                  ["Contador: administración", -r.contador.administracion],
+                  ["Digitador: 20 % de la administración", -r.digitador],
+                  ["Contador: 80 % de la administración", -r.contador.administracion],
                   ["Contador: multas pagadas", -r.contador.multas],
                   ["Contador: utilidades sin derecho", -r.contador.sinDerecho],
                   ["Si los que deben pagan (sobra / falta)", r.tendria - r.pagos],

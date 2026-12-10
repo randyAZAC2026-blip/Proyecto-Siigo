@@ -4,6 +4,7 @@ import { Input } from "@/components/ui/input";
 import { formatCOP } from "@/lib/natillera/format";
 import type { CuadreLiquidacion } from "@/lib/natillera/cuadreLiquidacion";
 import { CampoCaja } from "@/components/cuadre/CampoCaja";
+import { PCT_CONTADOR, PCT_DIGITADOR } from "@/lib/natillera/repartoAdministracion";
 
 function Fila({ signo, etiqueta, valor, nota, fuerte, children }: {
   signo?: string;
@@ -60,7 +61,7 @@ export function CuentasCuadre({
         <Wallet className="size-4 text-[var(--color-primary)]" /> ¿Alcanza para pagar la liquidación?
       </h2>
       <p className="mb-2 text-xs text-[var(--color-muted)]">
-        Lo que hay en el banco y en efectivo, más lo que deben los socios que quedan debiendo, contra lo que falta por pagar a los socios y al contador.
+        Lo que hay en el banco y en efectivo, más lo que deben los socios que quedan debiendo, contra lo que falta por pagar a los socios, al contador y al digitador.
       </p>
       <div className="text-sm">
         <Fila signo="+" etiqueta={<label htmlFor="caja-banco">Saldo en el banco</label>}>
@@ -102,7 +103,13 @@ export function CuentasCuadre({
           signo="−"
           etiqueta="Contador"
           valor={r.contador.total}
-          nota={`Administración ${formatCOP(r.contador.administracion)} + multas ${formatCOP(r.contador.multas)} + utilidades sin derecho ${formatCOP(r.contador.sinDerecho)}`}
+          nota={`${PCT_CONTADOR} de la administración ${formatCOP(r.contador.administracion)} + multas ${formatCOP(r.contador.multas)} + utilidades sin derecho ${formatCOP(r.contador.sinDerecho)}`}
+        />
+        <Fila
+          signo="−"
+          etiqueta="Digitador"
+          valor={r.digitador}
+          nota={`${PCT_DIGITADOR} de la administración (${formatCOP(r.administracionTotal)})`}
         />
         <Resultado etiqueta="Si los que deben pagan" valor={r.tendria - r.pagos} />
         <Resultado etiqueta="Con la plata de hoy" valor={r.disponible - r.pagos} />
