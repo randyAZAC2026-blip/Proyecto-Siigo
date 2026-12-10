@@ -64,14 +64,14 @@ export function resumenUtilidad(filas: Liquidacion[]): string | null {
   if (!f) return null;
   const rec = Number(f.rifa_polla_recaudado);
   const pre = Number(f.rifa_polla_premios ?? 0);
-  // Si ningún socio trae utilidad de multas, las multas quedan para la casa.
+  // Si ningún socio trae utilidad de multas, las multas son para el contador.
   const repartenMultas = filas.some((x) => x.utilidad_multas != null);
   const multas =
     f.multas_pagadas_total == null
       ? ""
       : repartenMultas
         ? ` Multas pagadas: ${formatCOP(Number(f.multas_pagadas_total))}, también según el ahorro.`
-        : ` Multas pagadas: ${formatCOP(Number(f.multas_pagadas_total))}, quedan para la casa (no se reparten).`;
+        : ` Multas pagadas: ${formatCOP(Number(f.multas_pagadas_total))}, son para el contador (no se reparten).`;
   const intereses =
     f.intereses_total != null ? ` Intereses de préstamos pagados por todos: ${formatCOP(Number(f.intereses_total))}, también según el ahorro.` : "";
   const act =

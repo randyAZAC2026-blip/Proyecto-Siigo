@@ -66,11 +66,15 @@ export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void 
   const administracion = s((f) => Number(f.deducc_administracion ?? 0));
   const cuotas = new Set(conAdmin.map((f) => Number(f.deducc_administracion)));
   const aFavor = s((f) => Math.max(0, f.neto_a_recibir));
+  // También son del contador: las multas pagadas y las utilidades que no les tocan a algunos socios.
+  const multasContador = Math.max(0, ...(data ?? []).map((f) => Number(f.multas_pagadas_total ?? 0)));
+  const sinDerecho = (data ?? []).reduce((t, f) => t + Number(f.para_la_casa ?? 0), 0);
+  const contador = administracion + multasContador + sinDerecho;
 
   return (
     <InformeLayout
       titulo="Liquidación"
-      descripcion="Si el ciclo se cerrara hoy: cada socio recibe su ahorro, la utilidad de actividades (vendido menos premios, por cada boleta que vendió) y su parte de las utilidades (rifa polla e intereses de préstamos que pagaron todos, según su ahorro; las multas pagadas quedan para la casa), menos lo que debe (saldo de préstamo, multas, intereses pendientes, administración y su parte de los gastos del banco). En el recibo de cada socio se le pueden quitar los rubros a los que no tiene derecho."
+      descripcion="Si el ciclo se cerrara hoy: cada socio recibe su ahorro, la utilidad de actividades (vendido menos premios, por cada boleta que vendió) y su parte de las utilidades (rifa polla e intereses de préstamos que pagaron todos, según su ahorro; las multas pagadas son para el contador), menos lo que debe (saldo de préstamo, multas, intereses pendientes, administración y su parte de los gastos del banco). En el recibo de cada socio se le pueden quitar los rubros a los que no tiene derecho (quedan para el contador). La administración también es para el contador."
       Icon={Wallet}
       horizontal
       cargando={loading}
@@ -94,8 +98,8 @@ export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void 
           detalle: enNegativo > 0 ? `${enNegativo} socios quedan debiendo` : "Ningún socio queda debiendo",
           tono: enNegativo > 0 ? "alerta" : "bueno",
         },
-        ...(administracion > 0
-          ? [{ label: "Contador", valor: formatCOPCompacto(administracion), detalle: "Recibe la administración" }]
+        ...(contador > 0
+          ? [{ label: "Contador", valor: formatCOPCompacto(contador), detalle: "Administración, multas y utilidades sin derecho" }]
           : []),
       ]}
       excel={() => [
@@ -141,7 +145,7 @@ export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void 
             neto,
           ],
         },
-        ...(administracion > 0
+        ...(contador > 0
           ? [
               {
                 nombre: "Contador",
@@ -152,9 +156,11 @@ export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void 
                 ],
                 filas: [
                   ["A los socios con saldo a favor", filas.filter((f) => f.neto_a_recibir > 0).length, aFavor],
-                  ["Contador (recibe la administración)", conAdmin.length, administracion],
+                  ["Contador: administración", conAdmin.length, administracion],
+                  ["Contador: multas pagadas", "", multasContador],
+                  ["Contador: utilidades que no les tocan a algunos socios", "", sinDerecho],
                 ],
-                totales: ["TOTAL A PAGAR", "", aFavor + administracion],
+                totales: ["TOTAL A PAGAR", "", aFavor + contador],
               },
             ]
           : []),
@@ -179,6 +185,8 @@ export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void 
           administracion={administracion}
           socios={conAdmin.length}
           cuota={cuotas.size === 1 ? [...cuotas][0] : null}
+          multas={multasContador}
+          sinDerecho={sinDerecho}
           aSocios={aFavor}
         />
         {data && (

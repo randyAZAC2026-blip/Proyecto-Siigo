@@ -2,14 +2,17 @@ import { Calculator } from "lucide-react";
 import { formatCOP } from "@/lib/natillera/format";
 
 /**
- * La administración que se descuenta a cada socio en la liquidación es para
- * el contador: aquí se muestra cuánto recibe y cuánto hay que pagar en total
- * (socios con saldo a favor + contador).
+ * Lo que recibe el contador en la liquidación: la administración que se
+ * descuenta a cada socio, las multas pagadas (no se reparten) y las utilidades
+ * que no les tocan a algunos socios. Abajo, el total a pagar (socios con saldo
+ * a favor + contador).
  */
 export function ContadorAdministracion({
   administracion,
   socios,
   cuota,
+  multas,
+  sinDerecho,
   aSocios,
 }: {
   /** Total de administración descontada. */
@@ -18,10 +21,21 @@ export function ContadorAdministracion({
   socios: number;
   /** Cuota por socio (si es la misma para todos). */
   cuota: number | null;
+  /** Multas pagadas en el año. */
+  multas: number;
+  /** Utilidades que no les cuentan a algunos socios (rubros quitados). */
+  sinDerecho: number;
   /** Lo que se les paga a los socios con saldo a favor. */
   aSocios: number;
 }) {
-  if (administracion <= 0) return null;
+  const contador = administracion + multas + sinDerecho;
+  if (contador <= 0) return null;
+  const fila = (label: string, valor: number, clase = "") => (
+    <div className={`flex justify-between gap-4 ${clase}`}>
+      <span className={clase ? "" : "text-[var(--color-muted)]"}>{label}</span>
+      <span>{formatCOP(valor)}</span>
+    </div>
+  );
   return (
     <div
       data-contador
@@ -31,27 +45,28 @@ export function ContadorAdministracion({
         <span className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-[#e3f1e7] text-[var(--color-primary)]">
           <Calculator className="size-4" />
         </span>
-        <div className="min-w-0 flex-1 space-y-2">
+        <div className="min-w-0 flex-1 space-y-3">
           <div>
-            <p className="text-sm font-semibold">Contador · recibe la administración</p>
+            <p className="text-sm font-semibold">Contador</p>
             <p className="text-xs text-[var(--color-muted)]">
-              La administración que se descuenta a cada socio en su liquidación es para el contador
-              {cuota ? ` (${socios} socios × ${formatCOP(cuota)})` : ` (${socios} socios)`}.
+              Recibe la administración que se descuenta a cada socio, las multas pagadas (no se reparten) y las
+              utilidades que no les tocan a algunos socios.
             </p>
           </div>
           <div className="grid gap-1 text-sm tabular-nums sm:max-w-md">
-            <div className="flex justify-between gap-4">
-              <span className="text-[var(--color-muted)]">A los socios con saldo a favor</span>
-              <span>{formatCOP(aSocios)}</span>
-            </div>
-            <div className="flex justify-between gap-4">
-              <span className="text-[var(--color-muted)]">+ Contador (administración)</span>
-              <span>{formatCOP(administracion)}</span>
-            </div>
-            <div className="flex justify-between gap-4 border-t border-[var(--color-border)] pt-1 font-semibold">
-              <span>Total a pagar</span>
-              <span>{formatCOP(aSocios + administracion)}</span>
-            </div>
+            {administracion > 0 &&
+              fila(
+                cuota ? `Administración (${socios} × ${formatCOP(cuota)})` : `Administración (${socios} socios)`,
+                administracion,
+              )}
+            {multas > 0 && fila("Multas pagadas", multas)}
+            {sinDerecho > 0 && fila("Utilidades que no les tocan a algunos socios", sinDerecho)}
+            {fila("Recibe el contador", contador, "border-t border-[var(--color-border)] pt-1 font-semibold")}
+          </div>
+          <div className="grid gap-1 text-sm tabular-nums sm:max-w-md">
+            {fila("A los socios con saldo a favor", aSocios)}
+            {fila("+ Contador", contador)}
+            {fila("Total a pagar", aSocios + contador, "border-t border-[var(--color-border)] pt-1 font-semibold")}
           </div>
         </div>
       </div>

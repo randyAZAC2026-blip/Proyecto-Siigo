@@ -3,7 +3,7 @@ import { formatCOP } from "@/lib/natillera/format";
 
 /**
  * Renglón de un aporte en la liquidación que se le puede quitar al socio
- * cuando no tiene derecho a él. Quitado, sale tachado y queda para la casa.
+ * cuando no tiene derecho a él. Quitado, sale tachado y queda para el contador.
  */
 export function RenglonRubro({
   etiqueta,
@@ -24,7 +24,7 @@ export function RenglonRubro({
       <span className={quitado ? "text-[var(--color-muted)]" : ""}>
         <span className="mr-1 text-[var(--color-muted)]">{quitado ? " " : "+"}</span>
         <span className={quitado ? "line-through" : ""}>{etiqueta}</span>
-        {quitado && <span className="ml-1 text-[11px]">· queda para la casa</span>}
+        {quitado && <span className="ml-1 text-[11px]">· queda para el contador</span>}
       </span>
       <span className="flex items-center gap-1">
         <span className={`tabular-nums ${quitado ? "text-[var(--color-muted)] line-through" : ""}`}>{formatCOP(valor)}</span>

@@ -153,7 +153,7 @@ export function LiquidacionCard({
                     )}
                     {(f.para_la_casa ?? 0) > 0 && (
                       <span className="block text-[10px] text-[var(--color-muted)]" title={`No le cuentan: ${(f.liquida_sin ?? []).map((r) => NOMBRE_RUBRO[r]).join(", ")}`}>
-                        Deja {formatCOP(f.para_la_casa ?? 0)} para la casa
+                        Deja {formatCOP(f.para_la_casa ?? 0)} para el contador
                       </span>
                     )}
                   </TableCell>

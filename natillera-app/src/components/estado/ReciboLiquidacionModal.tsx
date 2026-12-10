@@ -257,7 +257,7 @@ export function ReciboLiquidacionModal({
               </div>
               {(liq?.para_la_casa ?? 0) > 0 && (
                 <p className="mt-1 text-right text-xs text-[var(--color-muted)]">
-                  Queda para la casa: <span className="tabular-nums">{formatCOP(liq?.para_la_casa ?? 0)}</span>
+                  Queda para el contador: <span className="tabular-nums">{formatCOP(liq?.para_la_casa ?? 0)}</span>
                 </p>
               )}
               {sin && (
