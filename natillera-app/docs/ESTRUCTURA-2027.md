@@ -1,0 +1,93 @@
+# Natillera 2027 — Estructura propuesta (EN CONSTRUCCIÓN)
+
+> Estado: **pendiente / en construcción**. Nada de esto está activo en la app ni en la base.
+> El esqueleto de módulos está en `src/modulos2027/` y solo se ve con `VITE_NAT_2027=1`.
+> El borrador de base de datos está en `scripts/natillera-2027/0001_esquema_2027_BORRADOR.sql` (**no correr**).
+
+## 1. Lo que aprendimos en 2026
+
+| Problema en 2026 | Causa | Cómo se evita en 2027 |
+|---|---|---|
+| Préstamos "fantasma" de $0 que se quedaban con abonos (Jair, Cristina, Martha) | Migración desde Excel y abonos aplicados "al préstamo que tocara" | El préstamo solo nace de un desembolso real (banco o efectivo con custodio) y cada abono va a un préstamo explícito |
+| Abonos con fecha anterior al préstamo (Danissa) | Se registraba el mes y no la fecha real | Validación: fecha del abono ≥ fecha de desembolso |
+| Movimientos del banco cargados dos veces | El extracto se subía varias veces y el saldo venía o no | Huella única por movimiento (fecha + monto + descripción + saldo + orden) y aviso de repetidos al importar |
+| Préstamos falsos o mal asignados (Ana Garavito, Randy, Karina) | Transferencias del banco asignadas al socio equivocado | Desembolso con soporte (destinatario, comprobante) y aprobación de dos personas |
+| Intereses, actividades y multas "pendientes" escritos a mano | No había causación automática | Los intereses se causan solos cada mes sobre el saldo; las deudas de boletas y las multas nacen solas |
+| Reglas cambiando en la marcha (multas, administración, rubros sin derecho, utilidades desde el mes de ingreso) | Las reglas estaban dentro de una vista SQL gigante | Reglas del ciclo en una tabla, fijadas al empezar el año y versionadas |
+| Cuadre de caja con valores digitados | El efectivo no tenía cuenta propia ni custodio | Cuentas de caja: banco y efectivo por custodio, con saldo calculado |
+| El pago de la liquidación era solo una marca | No existía el egreso "pago de liquidación" | El pago es un movimiento real que descuenta del banco o del efectivo |
+| Socios que no son socios (cuentas internas, Karina) | Un solo tipo de registro | Tipos claros: socio, referido y cuenta interna |
+| El contador recibía administración, multas y utilidades sin derecho, pero sin cuenta | No estaba modelado | Cuenta "Contador" con su saldo y su pago |
+
+## 2. Principios para 2027
+
+1. **Un ciclo = un año.** Todo lleva `ciclo_id`. Al cerrar el ciclo la liquidación queda congelada (foto inmutable) y 2028 empieza limpio con los saldos que pasen.
+2. **Reglas del ciclo, no reglas en el código.** Cuota de ahorro, tasa socios (5 %), tasa referidos (10 %), administración ($100.000), destino de multas (contador), reparto de utilidades (por ahorro mes a mes), fecha de corte y mora: en `reglas_ciclo`, editables solo antes de abrir el ciclo.
+3. **Libro único de movimientos.** Cada peso entra o sale de una cuenta: banco, efectivo de un custodio, préstamos por cobrar, ahorro del socio, utilidades, contador. El cuadre de caja sale solo y siempre cuadra contra el extracto.
+4. **Nada nace sin soporte.** Desembolso, pago y premio llevan su movimiento de banco o de caja; la IA sugiere, la persona confirma (nunca se concilia sola).
+5. **Causación automática.** Intereses mensuales, mora y deudas de boletas se generan solas y quedan como cuentas por cobrar del socio.
+6. **Cierre mensual.** Checklist (extracto cargado, sin movimientos pendientes, efectivo contado, intereses causados) y bloqueo del mes cerrado.
+7. **Transparencia.** El socio ve en el celular lo mismo que la tesorería sobre él, y acepta su liquidación desde la app.
+8. **Auditoría.** Todo cambio queda con quién, cuándo y por qué; los borrados son anulaciones.
+
+## 3. Módulos 2027
+
+### Inicio
+- **Panel del ciclo**: ahorro del año, prestado, utilidades acumuladas, caja (banco + efectivo), alertas (mora, extracto sin cargar, mes sin cerrar).
+
+### Operación
+- **Banco y conciliación**: importar extracto con huella única, reglas por cuenta de origen, sugerencia IA de socio y concepto, conciliación manual.
+- **Caja (efectivo)**: efectivo por custodio, entregas y consignaciones entre custodios y banco, arqueo.
+- **Aportes**: ahorro y rifa chance del mes por socio; comprobantes que sube el socio quedan pendientes de validar.
+- **Préstamos**: solicitud → aprobación → desembolso → cuotas → abonos. Intereses causados cada mes sobre el saldo y abono siempre a un préstamo explícito.
+- **Referidos**: préstamos a terceros con socio responsable y tasa de referido.
+- **Actividades y rifa polla**: evento, boletas por socio, premios y utilidad por boleta; boletas sin pagar quedan como deuda.
+- **Multas**: mora automática según reglas del ciclo, con exoneración justificada.
+
+### Cierre
+- **Cierre mensual**: checklist y bloqueo del mes.
+- **Cuadre de caja**: automático desde el libro (banco según extracto, efectivo por custodio, por cobrar y por pagar).
+- **Liquidación del ciclo**: simulación en vivo, liquidación definitiva (foto), aceptación del socio, pago real y recibo PDF.
+- **Contador**: administración, multas y utilidades sin derecho, más su pago.
+
+### Socios
+- **Socios**: alta, fecha de ingreso (utilidades desde), derechos por rubro, retiro con liquidación parcial.
+- **Portal del socio**: ahorros, préstamos, liquidación proyectada, solicitar préstamo y subir comprobante.
+
+### Configuración
+- **Reglas del ciclo**: parámetros del año.
+- **Usuarios y roles**: tesorería, contador, auditor, socio; PIN con cambio obligatorio.
+- **Auditoría**: historial de cambios y anulaciones.
+
+### Informes (se conservan)
+Socios y aportes, estado de cuenta, liquidación, liquidación de préstamos, cuadre, matrices y validación mensual; todos con Excel e impresión.
+
+## 4. Modelo de datos (resumen)
+
+- `ciclos`, `reglas_ciclo`
+- `socios` (+ `tipo`: socio / referido / cuenta_interna, `fecha_ingreso`, `derechos`)
+- `cuentas` (banco, efectivo por custodio, contador, utilidades, por cobrar)
+- `asientos` + `asiento_lineas` (libro único, débitos = créditos)
+- `prestamos`, `cuotas_prestamo`, `causaciones_interes`, `abonos` (con `prestamo_id` obligatorio)
+- `eventos` (actividades y rifa polla), `boletas`, `premios`
+- `multas` (automáticas, con exoneración)
+- `movimientos_banco` (+ `huella` única), `conciliaciones`
+- `cierres_mes`
+- `liquidaciones` (foto por ciclo) + `liquidacion_detalle` + `pagos_liquidacion` + `aceptaciones`
+- `comprobantes_socio` (soportes subidos por el socio)
+- `auditoria`
+
+## 5. Plan de arranque
+
+1. Antes del 5 de enero: definir y cargar las reglas del ciclo 2027.
+2. Cerrar 2026: liquidación definitiva (foto), pagos registrados, saldo inicial del banco y del efectivo para 2027.
+3. Crear socios 2027 (los que siguen) con fecha de ingreso y derechos.
+4. Activar primero **Banco, Caja, Aportes y Préstamos**; luego Actividades y Multas; al final Portal del socio y Cierre mensual.
+5. Cada mes: cierre mensual con checklist.
+
+## 6. Aspectos tributarios y de control a validar (contador)
+
+- GMF (4×1000) y gastos bancarios: se reparten por igual o se registran como gasto del ciclo (definir en reglas).
+- Rendimientos financieros de la cuenta: a quién pertenecen y cómo se reparten.
+- Soporte de cada desembolso y pago (comprobante) para trazabilidad.
+- Política de efectivo: tope en caja y consignación periódica.

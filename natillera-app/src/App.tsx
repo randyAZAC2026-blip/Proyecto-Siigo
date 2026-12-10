@@ -11,6 +11,8 @@ import { ControlPagosPage } from "@/pages/ControlPagosPage";
 import { LiquidacionPage } from "@/pages/LiquidacionPage";
 import { LiquidacionPrestamosPage } from "@/pages/LiquidacionPrestamosPage";
 import { CuadreCajaPage } from "@/pages/CuadreCajaPage";
+import { Plan2027Page } from "@/modulos2027/Plan2027Page";
+import { PLAN_2027_VISIBLE } from "@/modulos2027/catalogo";
 import { PrestamosPage } from "@/pages/PrestamosPage";
 import { SimuladorLiquidacionPage } from "@/pages/SimuladorLiquidacionPage";
 import { BancoPage } from "@/pages/BancoPage";
@@ -230,6 +232,7 @@ function Estructura({ perfil, onSalir }: { perfil: Perfil | null; onSalir?: () =
                 {vista === "rifa-polla" && <ActividadesPage key="rifa-polla" rubro="rifa_polla" onVolver={volverPanel} />}
                 {vista === "actividades" && <ActividadesPage key="actividades" rubro="actividades" onVolver={volverPanel} />}
                 {vista === "local" && <NatilleraPage />}
+                {vista === "plan-2027" && PLAN_2027_VISIBLE && <Plan2027Page />}
               </>
             )}
           </ErrorBoundary>

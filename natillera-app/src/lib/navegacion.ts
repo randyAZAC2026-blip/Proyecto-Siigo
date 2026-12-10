@@ -1,5 +1,6 @@
 import {
   Calculator,
+  Construction,
   CheckCircle2,
   LayoutGrid,
   FileText,
@@ -17,6 +18,7 @@ import {
   Users,
   Wallet,
 } from "lucide-react";
+import { PLAN_2027_VISIBLE } from "@/modulos2027/catalogo";
 
 export type Vista =
   | "dashboard"
@@ -36,6 +38,7 @@ export type Vista =
   | "actividades"
   | "rifa-polla"
   | "local"
+  | "plan-2027"
   // Vistas del socio (solo lo suyo)
   | "mi-inicio"
   | "mis-ahorros"
@@ -87,7 +90,11 @@ export const GRUPOS_ADMIN: Grupo[] = [
   },
   {
     titulo: "Otros",
-    items: [{ key: "local", label: "Local (offline)", Icon: HardDrive }],
+    items: [
+      { key: "local", label: "Local (offline)", Icon: HardDrive },
+      // Natillera 2027: en construcción, oculto salvo VITE_NAT_2027=1.
+      ...(PLAN_2027_VISIBLE ? [{ key: "plan-2027" as const, label: "Estructura 2027", corto: "2027", Icon: Construction }] : []),
+    ],
   },
 ];
 

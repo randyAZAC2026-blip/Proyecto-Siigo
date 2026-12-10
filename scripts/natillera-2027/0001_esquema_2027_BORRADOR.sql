@@ -1,0 +1,216 @@
+-- ============================================================
+-- Natillera 2027 — ESQUEMA BORRADOR
+--
+-- ⚠️  NO CORRER. Está en construcción: es la estructura propuesta para el
+--     ciclo 2027 (ver natillera-app/docs/ESTRUCTURA-2027.md). Vive en su propio
+--     esquema (natillera2027) para no tocar nada de lo que funciona en 2026.
+--     Faltan RLS, funciones, vistas y la migración de saldos de 2026.
+-- ============================================================
+
+CREATE SCHEMA IF NOT EXISTS natillera2027;
+
+-- Ciclo (un año) y sus reglas, fijadas al abrirlo.
+CREATE TABLE natillera2027.ciclos (
+  id            serial PRIMARY KEY,
+  anio          int  NOT NULL UNIQUE,
+  estado        text NOT NULL DEFAULT 'preparacion' CHECK (estado IN ('preparacion', 'abierto', 'cerrado')),
+  fecha_inicio  date NOT NULL,
+  fecha_cierre  date
+);
+
+CREATE TABLE natillera2027.reglas_ciclo (
+  ciclo_id                  int PRIMARY KEY REFERENCES natillera2027.ciclos(id),
+  cuota_ahorro_minima       bigint  NOT NULL DEFAULT 50000,
+  rifa_chance_mensual       bigint  NOT NULL DEFAULT 5000,
+  dia_corte                 int     NOT NULL DEFAULT 5,
+  tasa_prestamo_socios      numeric NOT NULL DEFAULT 0.05,
+  tasa_prestamo_referidos   numeric NOT NULL DEFAULT 0.10,
+  cuota_administracion      bigint  NOT NULL DEFAULT 100000,
+  multa_mora_dia            bigint  NOT NULL DEFAULT 500,
+  destino_multas            text    NOT NULL DEFAULT 'contador' CHECK (destino_multas IN ('contador', 'socios')),
+  reparto_utilidades        text    NOT NULL DEFAULT 'ahorro_mensual',
+  gastos_banco              text    NOT NULL DEFAULT 'iguales_entre_activos',
+  tope_efectivo             bigint
+);
+
+-- Personas y cuentas internas.
+CREATE TABLE natillera2027.socios (
+  id             bigserial PRIMARY KEY,
+  socio_2026_id  bigint,                      -- enlace al socio de 2026
+  nombre         text NOT NULL,
+  identificacion text,
+  tipo           text NOT NULL CHECK (tipo IN ('socio', 'referido', 'cuenta_interna')),
+  responsable_id bigint REFERENCES natillera2027.socios(id),  -- referidos
+  estado         text NOT NULL DEFAULT 'activo' CHECK (estado IN ('activo', 'retirado')),
+  fecha_ingreso  date NOT NULL,               -- utilidades desde aquí
+  derechos       text[] NOT NULL DEFAULT ARRAY['rifa', 'actividades', 'intereses']
+);
+
+-- Cuentas del libro: dónde está cada peso.
+CREATE TABLE natillera2027.cuentas (
+  id        serial PRIMARY KEY,
+  ciclo_id  int  NOT NULL REFERENCES natillera2027.ciclos(id),
+  tipo      text NOT NULL CHECK (tipo IN ('banco', 'efectivo', 'por_cobrar_prestamos', 'ahorro_socios',
+                                          'utilidades', 'contador', 'premios', 'gastos')),
+  nombre    text NOT NULL,                    -- p. ej. "Bancolombia", "Efectivo – Ana"
+  custodio  text
+);
+
+-- Libro único: cada asiento cuadra (débitos = créditos).
+CREATE TABLE natillera2027.asientos (
+  id          bigserial PRIMARY KEY,
+  ciclo_id    int  NOT NULL REFERENCES natillera2027.ciclos(id),
+  fecha       date NOT NULL,
+  tipo        text NOT NULL,                  -- aporte, desembolso, abono, interes, premio, pago_liquidacion, ...
+  socio_id    bigint REFERENCES natillera2027.socios(id),
+  descripcion text,
+  soporte     text,                           -- comprobante / movimiento del banco
+  anulado     boolean NOT NULL DEFAULT false,
+  creado_por  uuid,
+  creado_en   timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE natillera2027.asiento_lineas (
+  id         bigserial PRIMARY KEY,
+  asiento_id bigint NOT NULL REFERENCES natillera2027.asientos(id),
+  cuenta_id  int    NOT NULL REFERENCES natillera2027.cuentas(id),
+  debito     bigint NOT NULL DEFAULT 0 CHECK (debito >= 0),
+  credito    bigint NOT NULL DEFAULT 0 CHECK (credito >= 0)
+);
+
+-- Préstamos: nacen de un desembolso real; abonos siempre a un préstamo.
+CREATE TABLE natillera2027.prestamos (
+  id                 bigserial PRIMARY KEY,
+  ciclo_id           int    NOT NULL REFERENCES natillera2027.ciclos(id),
+  socio_id           bigint NOT NULL REFERENCES natillera2027.socios(id),
+  estado             text   NOT NULL DEFAULT 'solicitado'
+                     CHECK (estado IN ('solicitado', 'aprobado', 'desembolsado', 'pagado', 'anulado')),
+  monto              bigint NOT NULL CHECK (monto > 0),
+  tasa_mensual       numeric NOT NULL,
+  fecha_desembolso   date,
+  asiento_desembolso bigint REFERENCES natillera2027.asientos(id),
+  aprobado_por       uuid[]
+);
+
+CREATE TABLE natillera2027.causaciones_interes (
+  id          bigserial PRIMARY KEY,
+  prestamo_id bigint NOT NULL REFERENCES natillera2027.prestamos(id),
+  mes         date   NOT NULL,                -- primer día del mes
+  saldo_base  bigint NOT NULL,
+  valor       bigint NOT NULL,
+  UNIQUE (prestamo_id, mes)
+);
+
+CREATE TABLE natillera2027.abonos (
+  id          bigserial PRIMARY KEY,
+  prestamo_id bigint NOT NULL REFERENCES natillera2027.prestamos(id),
+  asiento_id  bigint NOT NULL REFERENCES natillera2027.asientos(id),
+  fecha       date   NOT NULL,
+  capital     bigint NOT NULL DEFAULT 0,
+  intereses   bigint NOT NULL DEFAULT 0
+  -- regla (trigger): fecha >= fecha_desembolso del préstamo
+);
+
+-- Actividades y rifa polla.
+CREATE TABLE natillera2027.eventos (
+  id         serial PRIMARY KEY,
+  ciclo_id   int  NOT NULL REFERENCES natillera2027.ciclos(id),
+  tipo       text NOT NULL CHECK (tipo IN ('actividad', 'rifa_polla')),
+  nombre     text NOT NULL,
+  fecha      date NOT NULL,
+  valor_boleta bigint NOT NULL
+);
+
+CREATE TABLE natillera2027.boletas (
+  id         bigserial PRIMARY KEY,
+  evento_id  int    NOT NULL REFERENCES natillera2027.eventos(id),
+  socio_id   bigint NOT NULL REFERENCES natillera2027.socios(id),
+  numero     text,
+  pagada     boolean NOT NULL DEFAULT false,
+  asiento_id bigint REFERENCES natillera2027.asientos(id),
+  ganadora   boolean NOT NULL DEFAULT false
+);
+
+-- Multas automáticas (mora) con exoneración justificada.
+CREATE TABLE natillera2027.multas (
+  id          bigserial PRIMARY KEY,
+  ciclo_id    int    NOT NULL REFERENCES natillera2027.ciclos(id),
+  socio_id    bigint NOT NULL REFERENCES natillera2027.socios(id),
+  mes         date   NOT NULL,
+  valor       bigint NOT NULL,
+  estado      text   NOT NULL DEFAULT 'pendiente' CHECK (estado IN ('pendiente', 'pagada', 'exonerada')),
+  motivo_exoneracion text
+);
+
+-- Banco: huella única para no cargar dos veces.
+CREATE TABLE natillera2027.movimientos_banco (
+  id          bigserial PRIMARY KEY,
+  ciclo_id    int    NOT NULL REFERENCES natillera2027.ciclos(id),
+  fecha       date   NOT NULL,
+  monto       bigint NOT NULL,
+  descripcion text,
+  saldo       bigint,
+  huella      text   NOT NULL UNIQUE,
+  asiento_id  bigint REFERENCES natillera2027.asientos(id)
+);
+
+-- Cierre mensual.
+CREATE TABLE natillera2027.cierres_mes (
+  ciclo_id          int  NOT NULL REFERENCES natillera2027.ciclos(id),
+  mes               date NOT NULL,
+  extracto_cargado  boolean NOT NULL DEFAULT false,
+  sin_pendientes    boolean NOT NULL DEFAULT false,
+  efectivo_contado  bigint,
+  intereses_causados boolean NOT NULL DEFAULT false,
+  cerrado_por       uuid,
+  cerrado_en        timestamptz,
+  PRIMARY KEY (ciclo_id, mes)
+);
+
+-- Liquidación: foto inmutable al cerrar el ciclo, aceptación y pago real.
+CREATE TABLE natillera2027.liquidaciones (
+  id         serial PRIMARY KEY,
+  ciclo_id   int  NOT NULL REFERENCES natillera2027.ciclos(id),
+  tipo       text NOT NULL CHECK (tipo IN ('simulacion', 'definitiva')),
+  creada_en  timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE natillera2027.liquidacion_detalle (
+  liquidacion_id int    NOT NULL REFERENCES natillera2027.liquidaciones(id),
+  socio_id       bigint NOT NULL REFERENCES natillera2027.socios(id),
+  ahorro         bigint NOT NULL,
+  utilidad_rifa  bigint NOT NULL,
+  utilidad_actividades bigint NOT NULL,
+  utilidad_intereses   bigint NOT NULL,
+  deducciones    bigint NOT NULL,
+  administracion bigint NOT NULL,
+  gastos_banco   bigint NOT NULL,
+  neto           bigint NOT NULL,
+  aceptada_en    timestamptz,
+  pagada_asiento bigint REFERENCES natillera2027.asientos(id),
+  PRIMARY KEY (liquidacion_id, socio_id)
+);
+
+-- Soportes que sube el socio (pendientes de validar por tesorería).
+CREATE TABLE natillera2027.comprobantes_socio (
+  id         bigserial PRIMARY KEY,
+  socio_id   bigint NOT NULL REFERENCES natillera2027.socios(id),
+  fecha      date   NOT NULL,
+  valor      bigint NOT NULL,
+  archivo    text,
+  estado     text   NOT NULL DEFAULT 'pendiente' CHECK (estado IN ('pendiente', 'validado', 'rechazado')),
+  asiento_id bigint REFERENCES natillera2027.asientos(id)
+);
+
+-- Auditoría de cambios.
+CREATE TABLE natillera2027.auditoria (
+  id        bigserial PRIMARY KEY,
+  tabla     text NOT NULL,
+  fila_id   text NOT NULL,
+  accion    text NOT NULL,
+  antes     jsonb,
+  despues   jsonb,
+  motivo    text,
+  usuario   uuid,
+  fecha     timestamptz NOT NULL DEFAULT now()
+);
