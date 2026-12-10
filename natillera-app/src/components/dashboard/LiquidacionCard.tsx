@@ -9,6 +9,7 @@ import {
 } from "@/components/ui/table";
 import { formatCOP, formatFechaCorta } from "@/lib/natillera/format";
 import type { Liquidacion, RubroLiquidacion } from "@/lib/dashboard/api";
+import type { SimulacionSocio } from "@/lib/natillera/simulacionPagoDeudas";
 
 const NOMBRE_RUBRO: Record<RubroLiquidacion, string> = {
   rifa: "utilidad rifa",
@@ -30,6 +31,7 @@ export function LiquidacionCard({
   onRecibo,
   aceptadas,
   onAceptada,
+  simulacion,
 }: {
   filas: Liquidacion[];
   onQuitar?: (socioId: number) => void;
@@ -39,6 +41,8 @@ export function LiquidacionCard({
   aceptadas?: Map<number, string> | null;
   /** Botón ✓ al lado del nombre para marcar o desmarcar la aceptación. */
   onAceptada?: (socioId: number, aceptada: boolean) => void;
+  /** Columna "Si los que deben pagan" (ver simularPagoDeudas). */
+  simulacion?: Map<number, SimulacionSocio> | null;
 }) {
   const totales = filas.reduce(
     (acc, f) => ({
@@ -84,6 +88,15 @@ export function LiquidacionCard({
               <TableHead rowSpan={2} className="text-right border-l">
                 Neto a recibir
               </TableHead>
+              {simulacion && (
+                <TableHead
+                  rowSpan={2}
+                  className="text-right border-l bg-[#f3f8f4]"
+                  title="Si todos los que deben pagan: al que queda debiendo le queda su ahorro + utilidades − administración − gastos; los intereses y actividades pendientes que se cobran se reparten entre todos."
+                >
+                  Si los que deben pagan
+                </TableHead>
+              )}
             </TableRow>
             <TableRow>
               <TableHead className="text-right text-[10px] border-l">Ahorro</TableHead>
@@ -200,6 +213,26 @@ export function LiquidacionCard({
                   >
                     {formatCOP(f.neto_a_recibir)}
                   </TableCell>
+                  {simulacion && (() => {
+                    const sim = simulacion.get(f.id);
+                    if (!sim) return <TableCell className="border-l bg-[#f3f8f4]" />;
+                    return (
+                      <TableCell
+                        className="text-right tabular-nums border-l bg-[#f3f8f4]"
+                        title={
+                          (sim.paga > 0 ? `Paga ${formatCOP(sim.paga)} de lo que debe. ` : "") +
+                          (sim.reparto > 0 ? `Le suben ${formatCOP(sim.reparto)} por lo que pagan los demás.` : "")
+                        }
+                      >
+                        <span className={`font-semibold ${sim.neto < 0 ? "text-[var(--color-destructive)]" : "text-[var(--color-success)]"}`}>
+                          {formatCOP(sim.neto)}
+                        </span>
+                        {sim.paga > 0 && (
+                          <span className="block text-[10px] text-[var(--color-muted)]">paga {formatCOP(sim.paga)}</span>
+                        )}
+                      </TableCell>
+                    );
+                  })()}
                 </TableRow>
                 );
               })}
@@ -240,6 +273,11 @@ export function LiquidacionCard({
               >
                 {formatCOP(totales.neto)}
               </TableCell>
+              {simulacion && (
+                <TableCell className="text-right tabular-nums font-semibold border-l bg-[#e9f2eb] text-[var(--color-success)]">
+                  {formatCOP(filas.reduce((t, f) => t + (simulacion.get(f.id)?.neto ?? 0), 0))}
+                </TableCell>
+              )}
             </TableRow>
           </TableBody>
         </Table>

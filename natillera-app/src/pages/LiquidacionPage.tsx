@@ -11,6 +11,7 @@ import { ContadorAdministracion } from "@/components/dashboard/ContadorAdministr
 import { ReciboLiquidacionModal } from "@/components/estado/ReciboLiquidacionModal";
 import { multasEnLiquidacion, rifaEnLiquidacion } from "@/lib/natillera/rifaPolla";
 import { deduccionesExtra } from "@/lib/natillera/deduccionesLiquidacion";
+import { simularPagoDeudas } from "@/lib/natillera/simulacionPagoDeudas";
 
 export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void }) {
   const { data, loading, error, reload } = useApi(() => api.liquidacion(), []);
@@ -70,6 +71,8 @@ export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void 
   const multasContador = Math.max(0, ...(data ?? []).map((f) => Number(f.multas_pagadas_total ?? 0)));
   const sinDerecho = (data ?? []).reduce((t, f) => t + Number(f.para_la_casa ?? 0), 0);
   const contador = administracion + multasContador + sinDerecho;
+  // Columna "Si los que deben pagan": se calcula con todos los socios (también retirados).
+  const simulacion = useMemo(() => (data ? simularPagoDeudas(data) : null), [data]);
 
   return (
     <InformeLayout
@@ -117,6 +120,7 @@ export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void 
             { titulo: "Multas", tipo: "moneda" },
             ...extras.map((d) => ({ titulo: d.largo, tipo: "moneda" as const })),
             { titulo: "Neto a recibir", tipo: "moneda" },
+            { titulo: "Si los que deben pagan", tipo: "moneda" },
           ],
           filas: filas.map((f) => [
             f.nombre,
@@ -130,6 +134,7 @@ export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void 
             -f.deducc_multas,
             ...extras.map((d) => -d.valor(f)),
             f.neto_a_recibir,
+            simulacion?.porSocio.get(f.id)?.neto ?? f.neto_a_recibir,
           ]),
           totales: [
             "TOTAL",
@@ -143,6 +148,7 @@ export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void 
             -s((f) => f.deducc_multas),
             ...extras.map((d) => -s((f) => d.valor(f))),
             neto,
+            s((f) => simulacion?.porSocio.get(f.id)?.neto ?? f.neto_a_recibir),
           ],
         },
         ...(contador > 0
@@ -194,6 +200,7 @@ export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void 
             filas={ocultarAceptadas && aceptadas ? visibles.filter((f) => !aceptadas.has(f.id)) : visibles}
             aceptadas={aceptadas}
             onAceptada={aceptadas ? (id, a) => void marcarAceptada(id, a) : undefined}
+            simulacion={simulacion?.porSocio}
             onQuitar={(id) => setAQuitar(socios.data?.find((x) => x.id === id) ?? null)}
             onRecibo={setRecibo}
           />
