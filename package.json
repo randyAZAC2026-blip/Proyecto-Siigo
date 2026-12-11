@@ -1,0 +1,10 @@
+{
+  "name": "natillera-workspace",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "nat": "pnpm --parallel --filter natillera-app --filter natillera-backend dev",
+    "build": "pnpm --filter natillera-app build"
+  }
+}
