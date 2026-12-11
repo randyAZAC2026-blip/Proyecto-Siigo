@@ -151,7 +151,7 @@ export function ReciboLiquidacionModal({
 
         {socio && (
           <div className="space-y-5 text-sm">
-            {liq && <TarjetasUtilidad titulo="Sus utilidades" items={tarjetasUtilidadSocio(liq)} />}
+            {liq && tarjetasUtilidadSocio(liq).length > 0 && <TarjetasUtilidad titulo="Sus utilidades" items={tarjetasUtilidadSocio(liq)} />}
             <section>
               <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-[var(--color-muted)]">Movimientos por mes</h3>
               <div className="overflow-x-auto">

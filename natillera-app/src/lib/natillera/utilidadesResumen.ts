@@ -48,7 +48,7 @@ export function tarjetasUtilidadAnio(todos: Liquidacion[], filas: Liquidacion[])
   ];
 }
 
-/** Utilidades de un socio, para la cabecera de su recibo. */
+/** Utilidades de un socio, para la cabecera de su recibo ([] si no tiene ninguna). */
 export function tarjetasUtilidadSocio(f: Liquidacion): TarjetaUtilidad[] {
   const sin = f.liquida_sin ?? [];
   const casa = (r: "intereses" | "actividades" | "rifa", texto: string) => (sin.includes(r) ? "No le corresponde: queda para el contador" : texto);
@@ -56,6 +56,8 @@ export function tarjetasUtilidadSocio(f: Liquidacion): TarjetaUtilidad[] {
   const int = n(f.intereses_pagados);
   const act = n(f.actividades);
   const rifa = rifaEnLiquidacion(f).valor;
+  // Sin utilidades (no le corresponde ninguna): no se muestra el cuadro.
+  if (int + act + rifa === 0) return [];
   return [
     { titulo: "Utilidad de intereses", valor: int, detalle: casa("intereses", `Según su ahorro de ${formatCOP(n(f.ahorro))} (${p} % del ahorro de todos)`) },
     { titulo: "Utilidad de actividades", valor: act, detalle: casa("actividades", "Por las boletas que vendió (vendido − premios)") },
