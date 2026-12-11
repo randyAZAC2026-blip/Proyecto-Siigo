@@ -14,7 +14,7 @@ import { ReciboLiquidacionModal } from "@/components/estado/ReciboLiquidacionMod
 import { multasEnLiquidacion, rifaEnLiquidacion } from "@/lib/natillera/rifaPolla";
 import { deduccionesExtra } from "@/lib/natillera/deduccionesLiquidacion";
 import { simularPagoDeudas } from "@/lib/natillera/simulacionPagoDeudas";
-import { repartirAdministracion } from "@/lib/natillera/repartoAdministracion";
+import { CONTADOR_DONA_MULTAS_Y_SIN_DERECHO as DONA, repartirAdministracion } from "@/lib/natillera/repartoAdministracion";
 
 export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void }) {
   const { data, loading, error, reload } = useApi(() => api.liquidacion(), []);
@@ -97,7 +97,8 @@ export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void 
   const sinDerecho = (data ?? []).reduce((t, f) => t + Number(f.para_la_casa ?? 0), 0);
   // La administración se divide: 20 % digitador, 80 % contador.
   const adm = repartirAdministracion(administracion);
-  const contador = adm.contador + multasContador + sinDerecho;
+  // El contador dona las multas y las utilidades sin derecho: quedan en la natillera.
+  const contador = adm.contador + (DONA ? 0 : multasContador + sinDerecho);
   // Columna "Si los que deben pagan": se calcula con todos los socios (también retirados).
   const simulacion = useMemo(() => (data ? simularPagoDeudas(data) : null), [data]);
 
@@ -131,7 +132,7 @@ export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void 
           tono: enNegativo > 0 ? "alerta" : "bueno",
         },
         ...(contador > 0
-          ? [{ label: "Contador", valor: formatCOPCompacto(contador), detalle: "80 % administración, multas y utilidades sin derecho" }]
+          ? [{ label: "Contador", valor: formatCOPCompacto(contador), detalle: DONA ? "80 % de la administración" : "80 % administración, multas y utilidades sin derecho" }]
           : []),
         ...(adm.digitador > 0 ? [{ label: "Digitador", valor: formatCOPCompacto(adm.digitador), detalle: "20 % de la administración" }] : []),
       ]}
@@ -196,8 +197,8 @@ export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void 
                 filas: [
                   ["A los socios con saldo a favor", filas.filter((f) => f.neto_a_recibir > 0).length, aFavor],
                   ["Contador: 80 % de la administración", conAdmin.length, adm.contador],
-                  ["Contador: multas pagadas", "", multasContador],
-                  ["Contador: utilidades que no les tocan a algunos socios", "", sinDerecho],
+                  [DONA ? "Multas pagadas (donadas por el contador: quedan en la natillera)" : "Contador: multas pagadas", "", DONA ? 0 : multasContador],
+                  [DONA ? "Utilidades sin derecho (donadas por el contador: quedan en la natillera)" : "Contador: utilidades que no les tocan a algunos socios", "", DONA ? 0 : sinDerecho],
                   ["Digitador: 20 % de la administración", conAdmin.length, adm.digitador],
                 ],
                 totales: ["TOTAL A PAGAR", "", aFavor + contador + adm.digitador],

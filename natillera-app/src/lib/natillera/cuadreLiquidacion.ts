@@ -1,5 +1,5 @@
 import type { Liquidacion, Socio } from "@/lib/dashboard/api";
-import { repartirAdministracion } from "@/lib/natillera/repartoAdministracion";
+import { CONTADOR_DONA_MULTAS_Y_SIN_DERECHO, repartirAdministracion } from "@/lib/natillera/repartoAdministracion";
 
 export interface RenglonSocio {
   id: number;
@@ -17,8 +17,11 @@ export interface CuadreLiquidacion {
   aPagarTotal: number;
   /** Administración total descontada (se divide entre digitador y contador). */
   administracionTotal: number;
-  /** Contador: 80 % de la administración + multas pagadas + utilidades sin derecho. */
-  contador: { administracion: number; multas: number; sinDerecho: number; total: number };
+  /**
+   * Contador: 80 % de la administración (+ multas pagadas y utilidades sin
+   * derecho si no las dona). `donado`: lo que dona a la natillera.
+   */
+  contador: { administracion: number; multas: number; sinDerecho: number; donado: number; total: number };
   /** Digitador: 20 % de la administración. */
   digitador: number;
   /** Retirados: aparte (no entran en el resultado). */
@@ -59,7 +62,13 @@ export function cuadreLiquidacion(liq: Liquidacion[], socios: Socio[], pagadas: 
     aPagar,
     aPagarTotal: aPagar.filter((r) => !r.pagada).reduce((t, r) => t + r.valor, 0),
     administracionTotal: administracion,
-    contador: { administracion: adm.contador, multas, sinDerecho, total: adm.contador + multas + sinDerecho },
+    contador: {
+      administracion: adm.contador,
+      multas,
+      sinDerecho,
+      donado: CONTADOR_DONA_MULTAS_Y_SIN_DERECHO ? multas + sinDerecho : 0,
+      total: adm.contador + (CONTADOR_DONA_MULTAS_Y_SIN_DERECHO ? 0 : multas + sinDerecho),
+    },
     digitador: adm.digitador,
     retirados: {
       porPagar: retirados.reduce((t, f) => t + Math.max(0, f.neto_a_recibir), 0),

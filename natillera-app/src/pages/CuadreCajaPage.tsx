@@ -107,8 +107,12 @@ export function CuadreCajaPage() {
                   ["Falta por pagar a los socios", -r.aPagarTotal],
                   ["Digitador: 20 % de la administración", -r.digitador],
                   ["Contador: 80 % de la administración", -r.contador.administracion],
-                  ["Contador: multas pagadas", -r.contador.multas],
-                  ["Contador: utilidades sin derecho", -r.contador.sinDerecho],
+                  ...(r.contador.donado > 0
+                    ? [["Donado por el contador (multas + utilidades sin derecho): queda en la natillera", r.contador.donado] as [string, number]]
+                    : [
+                        ["Contador: multas pagadas", -r.contador.multas] as [string, number],
+                        ["Contador: utilidades sin derecho", -r.contador.sinDerecho] as [string, number],
+                      ]),
                   ["Si los que deben pagan (sobra / falta)", r.tendria - r.pagos],
                   ["Con la plata de hoy (sobra / falta)", r.disponible - r.pagos],
                 ],

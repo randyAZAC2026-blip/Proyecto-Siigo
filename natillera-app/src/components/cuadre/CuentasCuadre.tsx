@@ -103,7 +103,11 @@ export function CuentasCuadre({
           signo="−"
           etiqueta="Contador"
           valor={r.contador.total}
-          nota={`${PCT_CONTADOR} de la administración ${formatCOP(r.contador.administracion)} + multas ${formatCOP(r.contador.multas)} + utilidades sin derecho ${formatCOP(r.contador.sinDerecho)}`}
+          nota={
+            r.contador.donado > 0
+              ? `${PCT_CONTADOR} de la administración. Dona a la natillera las multas (${formatCOP(r.contador.multas)}) y las utilidades sin derecho (${formatCOP(r.contador.sinDerecho)}): ${formatCOP(r.contador.donado)} que quedan como disponible.`
+              : `${PCT_CONTADOR} de la administración ${formatCOP(r.contador.administracion)} + multas ${formatCOP(r.contador.multas)} + utilidades sin derecho ${formatCOP(r.contador.sinDerecho)}`
+          }
         />
         <Fila
           signo="−"

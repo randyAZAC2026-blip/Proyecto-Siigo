@@ -1,6 +1,6 @@
 import { Calculator } from "lucide-react";
 import { formatCOP } from "@/lib/natillera/format";
-import { PCT_CONTADOR, PCT_DIGITADOR, repartirAdministracion } from "@/lib/natillera/repartoAdministracion";
+import { CONTADOR_DONA_MULTAS_Y_SIN_DERECHO as DONA, PCT_CONTADOR, PCT_DIGITADOR, repartirAdministracion } from "@/lib/natillera/repartoAdministracion";
 
 /**
  * Lo que reciben el contador y el digitador en la liquidación. La
@@ -31,7 +31,8 @@ export function ContadorAdministracion({
   aSocios: number;
 }) {
   const adm = repartirAdministracion(administracion);
-  const contador = adm.contador + multas + sinDerecho;
+  // Si el contador las dona, las multas y las utilidades sin derecho quedan en la natillera.
+  const contador = adm.contador + (DONA ? 0 : multas + sinDerecho);
   if (contador + adm.digitador <= 0) return null;
   const fila = (label: string, valor: number, clase = "") => (
     <div className={`flex justify-between gap-4 ${clase}`}>
@@ -54,16 +55,25 @@ export function ContadorAdministracion({
             <p className="text-xs text-[var(--color-muted)]">
               La administración que se descuenta a cada socio
               {cuota ? ` (${socios} × ${formatCOP(cuota)} = ${formatCOP(administracion)})` : ` (${formatCOP(administracion)})`} se divide:{" "}
-              {PCT_DIGITADOR} para el digitador y {PCT_CONTADOR} para el contador. El contador recibe además las multas pagadas y las
-              utilidades que no les tocan a algunos socios.
+              {PCT_DIGITADOR} para el digitador y {PCT_CONTADOR} para el contador.{" "}
+              {DONA
+                ? "Las multas pagadas y las utilidades que no les tocan a algunos socios el contador las dona: quedan como disponible de la natillera."
+                : "El contador recibe además las multas pagadas y las utilidades que no les tocan a algunos socios."}
             </p>
           </div>
           <div className="grid gap-1 text-sm tabular-nums sm:max-w-md">
             {administracion > 0 && fila(`Administración (${PCT_CONTADOR})`, adm.contador)}
-            {multas > 0 && fila("Multas pagadas", multas)}
-            {sinDerecho > 0 && fila("Utilidades que no les tocan a algunos socios", sinDerecho)}
+            {!DONA && multas > 0 && fila("Multas pagadas", multas)}
+            {!DONA && sinDerecho > 0 && fila("Utilidades que no les tocan a algunos socios", sinDerecho)}
             {fila("Recibe el contador", contador, "border-t border-[var(--color-border)] pt-1 font-semibold")}
           </div>
+          {DONA && multas + sinDerecho > 0 && (
+            <div className="grid gap-1 text-sm tabular-nums sm:max-w-md">
+              {fila("Donado a la natillera: multas pagadas", multas)}
+              {fila("Donado a la natillera: utilidades sin derecho", sinDerecho)}
+              {fila("Queda como disponible de la natillera", multas + sinDerecho, "border-t border-[var(--color-border)] pt-1 font-semibold")}
+            </div>
+          )}
           {adm.digitador > 0 && (
             <div className="grid gap-1 text-sm tabular-nums sm:max-w-md">
               {fila(`Recibe el digitador (${PCT_DIGITADOR} de la administración)`, adm.digitador, "font-semibold")}
