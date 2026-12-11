@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { TarjetasUtilidad } from "@/components/dashboard/TarjetasUtilidad";
+import { tarjetasUtilidadSocio } from "@/lib/natillera/utilidadesResumen";
 import { AlertCircle, Printer } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -88,7 +90,6 @@ export function ReciboLiquidacionModal({
   const multas = liq?.deducc_multas ?? 0;
   const extras = liq ? deduccionesExtra([liq]).filter((d) => d.valor(liq) > 0) : [];
   const neto = liq?.neto_a_recibir ?? aportes - deudaPrestamos - multas;
-  // Rifa: con la regla de utilidad, su parte según el ahorro; si no, lo que pagó.
   const rifa = liq ? rifaEnLiquidacion(liq) : null;
   const utilMultas = liq ? multasEnLiquidacion(liq) : null;
   const notaUtilidad = rifa?.esUtilidad && liquidacion ? resumenUtilidad(liquidacion) : null;
@@ -150,6 +151,7 @@ export function ReciboLiquidacionModal({
 
         {socio && (
           <div className="space-y-5 text-sm">
+            {liq && <TarjetasUtilidad titulo="Sus utilidades" items={tarjetasUtilidadSocio(liq)} />}
             <section>
               <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-[var(--color-muted)]">Movimientos por mes</h3>
               <div className="overflow-x-auto">

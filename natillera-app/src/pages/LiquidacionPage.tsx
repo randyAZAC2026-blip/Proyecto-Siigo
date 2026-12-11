@@ -8,6 +8,8 @@ import { LiquidacionCard } from "@/components/dashboard/LiquidacionCard";
 import { RetiradosOcultos } from "@/components/dashboard/RetiradosOcultos";
 import { QuitarSocioModal } from "@/components/dashboard/QuitarSocioModal";
 import { ContadorAdministracion } from "@/components/dashboard/ContadorAdministracion";
+import { TarjetasUtilidad } from "@/components/dashboard/TarjetasUtilidad";
+import { tarjetasUtilidadAnio } from "@/lib/natillera/utilidadesResumen";
 import { ReciboLiquidacionModal } from "@/components/estado/ReciboLiquidacionModal";
 import { multasEnLiquidacion, rifaEnLiquidacion } from "@/lib/natillera/rifaPolla";
 import { deduccionesExtra } from "@/lib/natillera/deduccionesLiquidacion";
@@ -205,6 +207,7 @@ export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void 
       ]}
     >
       <div className="space-y-3">
+        {data && <TarjetasUtilidad titulo="Utilidades del año" items={tarjetasUtilidadAnio(data, filas)} />}
         <RetiradosOcultos
           n={conAlgo.filter((f) => retirados.has(f.id)).length}
           ver={verRetirados}
