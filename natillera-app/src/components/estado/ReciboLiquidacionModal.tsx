@@ -1,6 +1,4 @@
 import { useEffect, useState } from "react";
-import { TarjetasUtilidad } from "@/components/dashboard/TarjetasUtilidad";
-import { tarjetasUtilidadSocio } from "@/lib/natillera/utilidadesResumen";
 import { AlertCircle, Printer } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -151,7 +149,6 @@ export function ReciboLiquidacionModal({
 
         {socio && (
           <div className="space-y-5 text-sm">
-            {liq && tarjetasUtilidadSocio(liq).length > 0 && <TarjetasUtilidad titulo="Sus utilidades" items={tarjetasUtilidadSocio(liq)} />}
             <section>
               <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-[var(--color-muted)]">Movimientos por mes</h3>
               <div className="overflow-x-auto">
