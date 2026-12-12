@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { AlertCircle, Printer } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { api, type RubroLiquidacion } from "@/lib/dashboard/api";
+import { api, type RubroAjustable, type RubroLiquidacion } from "@/lib/dashboard/api";
 import { useApi } from "@/lib/dashboard/useApi";
 import { formatCOP, formatFechaCorta } from "@/lib/natillera/format";
 import { filasPorMes, prestamosRecibo, totalFilas, type FilaReciboMes } from "@/lib/natillera/reciboLiquidacion";
@@ -11,6 +11,7 @@ import { deduccionesExtra } from "@/lib/natillera/deduccionesLiquidacion";
 import { RenglonRubro } from "@/components/estado/RenglonRubro";
 import { Renglon } from "@/components/estado/RenglonLiquidacion";
 import { UtilidadesDesde } from "@/components/estado/UtilidadesDesde";
+import { useCambiosRecibo } from "@/components/estado/useCambiosRecibo";
 
 const th = "px-2 py-1.5 text-right text-[11px] font-medium text-[var(--color-muted)]";
 const thIzq = "px-2 py-1.5 text-left text-[11px] font-medium text-[var(--color-muted)]";
@@ -57,9 +58,6 @@ export function ReciboLiquidacionModal({
     [socioId],
   );
 
-  const [ocupado, setOcupado] = useState(false);
-  const [errorRubro, setErrorRubro] = useState<string | null>(null);
-
   // Al imprimir, solo sale el recibo (no la página de atrás).
   useEffect(() => {
     const quitar = () => document.documentElement.classList.remove("imprimir-recibo");
@@ -74,6 +72,9 @@ export function ReciboLiquidacionModal({
     window.print();
   };
 
+  // Antes del return: es un hook.
+  const cambios = useCambiosRecibo(socioId, datos.data?.[2]?.find((l) => l.id === socioId), datos.reload, onCambio);
+
   if (socioId == null) return null;
   const [detalle, prestamos, liquidacion, periodos] = datos.data ?? [];
   const socio = detalle?.socio;
@@ -81,6 +82,7 @@ export function ReciboLiquidacionModal({
   const tot = totalFilas(filas);
   const prest = prestamosRecibo(prestamos ?? []);
   const liq = liquidacion?.find((l) => l.id === socioId);
+  const { ocupado, error: errorRubro, sin, quitado, cambiarRubro, cambiarDesde } = cambios;
   // Lo mismo que Liquidación; si el socio no sale ahí, se calcula con lo de arriba.
   const aportes = liq?.total_aportes ?? tot.ahorroRifa + tot.actividades + tot.intereses;
   const deudaPrestamos = liq?.deducc_prestamo ?? prest.reduce((t, p) => t + p.debe, 0);
@@ -92,46 +94,21 @@ export function ReciboLiquidacionModal({
   const utilMultas = liq ? multasEnLiquidacion(liq) : null;
   const notaUtilidad = rifa?.esUtilidad && liquidacion ? resumenUtilidad(liquidacion) : null;
   const hoy = new Date().toISOString().slice(0, 10);
-  // Rubros que no le cuentan (supabase-rubros-liquidacion.sql); sin ese SQL no se pueden quitar.
-  const sin = liq?.liquida_sin ?? null;
-  const quitado = (r: RubroLiquidacion) => sin?.includes(r) ?? false;
-  async function cambiarRubro(r: RubroLiquidacion) {
-    if (socioId == null || !sin) return;
-    setOcupado(true);
-    setErrorRubro(null);
-    try {
-      await api.rubrosLiquidacion(socioId, quitado(r) ? sin.filter((x) => x !== r) : [...sin, r]);
-      datos.reload();
-      onCambio?.();
-    } catch (e) {
-      setErrorRubro(e instanceof Error ? e.message : String(e));
-    } finally {
-      setOcupado(false);
-    }
-  }
-  async function cambiarDesde(periodoId: number | null) {
-    if (socioId == null) return;
-    setOcupado(true);
-    setErrorRubro(null);
-    try {
-      await api.liquidaDesde(socioId, periodoId);
-      datos.reload();
-      onCambio?.();
-    } catch (e) {
-      setErrorRubro(e instanceof Error ? e.message : String(e));
-    } finally {
-      setOcupado(false);
-    }
-  }
-  const rubro = (r: RubroLiquidacion, etiqueta: string, valor: number, bruto: number | undefined) => (
-    <RenglonRubro
-      etiqueta={etiqueta}
-      valor={quitado(r) ? (bruto ?? valor) : valor}
-      quitado={quitado(r)}
-      ocupado={ocupado}
-      onCambiar={sin ? () => void cambiarRubro(r) : undefined}
-    />
-  );
+  const rubro = (r: RubroLiquidacion, etiqueta: string, valor: number, bruto: number | undefined) => {
+    const aj = r !== "multas" && liq?.ajuste_utilidades !== undefined ? (r as RubroAjustable) : null;
+    return (
+      <RenglonRubro
+        etiqueta={etiqueta}
+        valor={quitado(r) ? (bruto ?? valor) : valor}
+        quitado={quitado(r)}
+        ocupado={ocupado}
+        onCambiar={sin ? () => void cambiarRubro(r) : undefined}
+        ajuste={aj ? cambios.ajuste(aj) : null}
+        calculado={bruto}
+        onAjustar={aj ? (v, m) => void cambios.ajustar(aj, v, m) : undefined}
+      />
+    );
+  };
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>

@@ -21,6 +21,7 @@ import type {
   CuadreCaja,
   CajaContada,
   RubroLiquidacion,
+  RubroAjustable,
   Resumen,
   Socio,
   ConceptoMatriz,
@@ -857,6 +858,27 @@ async function marcarLiquidacionAceptada(socioId: number, aceptada: boolean): Pr
 }
 
 /** Rubros que no le cuentan al socio en la liquidación (quedan para la casa). */
+/** Ajusta a mano una utilidad del socio en su liquidación (null = vuelve a lo calculado). */
+async function ajustarUtilidad(socioId: number, rubro: RubroAjustable, valor: number | null, motivo?: string): Promise<{ ok: true }> {
+  requireSupabaseEnv();
+  const falta = (m: string) =>
+    /ajuste_utilidades/.test(m) ? "Falta correr en Supabase el archivo supabase-ajuste-utilidades.sql para ajustar utilidades." : m;
+  const { data, error } = await supabase.from("socios").select("ajuste_utilidades").eq("id", socioId).single();
+  if (error) throw new Error(falta(error.message));
+  const ajuste: Record<string, number | string> = { ...((data as { ajuste_utilidades: Record<string, number | string> | null }).ajuste_utilidades ?? {}) };
+  if (valor == null) {
+    delete ajuste[rubro];
+    delete ajuste[`motivo_${rubro}`];
+  } else {
+    ajuste[rubro] = Math.round(valor);
+    if (motivo?.trim()) ajuste[`motivo_${rubro}`] = motivo.trim();
+    else delete ajuste[`motivo_${rubro}`];
+  }
+  const upd = await supabase.from("socios").update({ ajuste_utilidades: ajuste }).eq("id", socioId);
+  if (upd.error) throw new Error(falta(upd.error.message));
+  return { ok: true };
+}
+
 async function rubrosLiquidacion(socioId: number, sin: RubroLiquidacion[]): Promise<{ ok: true }> {
   requireSupabaseEnv();
   const { error } = await supabase.from("socios").update({ liquida_sin: sin }).eq("id", socioId);
@@ -2658,6 +2680,7 @@ export const apiSupabase = {
   interesesPendientesPorSocio,
   cuadreCaja,
   rubrosLiquidacion,
+  ajustarUtilidad,
   sociosListos,
   liquidaDesde,
   marcarListo,

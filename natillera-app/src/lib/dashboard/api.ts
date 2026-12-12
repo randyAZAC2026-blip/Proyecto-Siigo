@@ -247,10 +247,17 @@ export interface Liquidacion {
   actividades_premios_total?: number;
   /** Mes desde el que le tocan utilidades (null = desde el inicio). Desde supabase-utilidades-desde-mes.sql. */
   liquida_desde_periodo_id?: number | null;
+  /**
+   * Utilidades ajustadas a mano en el recibo (supabase-ajuste-utilidades.sql):
+   * {"rifa": 100000, "motivo_rifa": "..."}; sin la clave, se usa lo calculado.
+   */
+  ajuste_utilidades?: Record<string, number | string>;
 }
 
 /** Rubros de la liquidación que se le pueden quitar a un socio. */
 export type RubroLiquidacion = "rifa" | "multas" | "actividades" | "intereses";
+/** Utilidades que se pueden ajustar a mano en el recibo. */
+export type RubroAjustable = "rifa" | "actividades" | "intereses";
 
 /** Lo que un socio quedó debiendo de actividades en un mes (tabla cargos_actividades). */
 export interface CargoActividad {
@@ -1086,6 +1093,9 @@ const apiHttp = {
   cajaContada: (): Promise<CajaContada> => soloNube(),
   guardarCaja: (_clave: "caja_banco" | "caja_efectivo", _valor: number, _descripcion?: string): Promise<{ ok: true }> => soloNube(),
   rubrosLiquidacion: (_socioId: number, _sin: RubroLiquidacion[]): Promise<{ ok: true }> => soloNube(),
+  /** Ajusta a mano una utilidad del socio (null = vuelve a lo calculado). */
+  ajustarUtilidad: (_socioId: number, _rubro: RubroAjustable, _valor: number | null, _motivo?: string): Promise<{ ok: true }> =>
+    soloNube(),
   liquidaDesde: (_socioId: number, _periodoId: number | null): Promise<{ ok: true }> => soloNube(),
   interesesPendientesDeCelda: (_socioId: number, _periodoId: number): Promise<InteresPendiente[]> => soloNube(),
   crearInteresPendiente: (_d: {
