@@ -16,8 +16,8 @@ import { deduccionesExtra, resumenGastos } from "@/lib/natillera/deduccionesLiqu
 
 /** Socio que ya aceptó su liquidación: fila verde. */
 const ACEPTADA_FILA = "bg-[#e3f1e7] hover:bg-[#d6ebdc]";
-/** Liquidación ya pagada: fila verde más fuerte y neto en cero. */
-const PAGADA_FILA = "bg-[#cfe7d6] hover:bg-[#c2dfcb]";
+/** Liquidación ya pagada: fila azul (distinta de "aceptó") y neto en cero. */
+const PAGADA_FILA = "bg-[#dde9f6] hover:bg-[#d0e1f2]";
 
 export function LiquidacionCard({
   filas,

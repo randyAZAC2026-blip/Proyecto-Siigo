@@ -49,7 +49,7 @@ export function SociosPorPagar({
         </TableHeader>
         <TableBody>
           {visibles.map((f) => (
-            <TableRow key={f.id} data-pagada={f.pagada || undefined} className={f.pagada ? "bg-[#e3f1e7] hover:bg-[#d6ebdc]" : undefined}>
+            <TableRow key={f.id} data-pagada={f.pagada || undefined} className={f.pagada ? "bg-[#dde9f6] hover:bg-[#d0e1f2]" : undefined}>
               <TableCell>
                 <input
                   type="checkbox"

@@ -11,8 +11,10 @@ const NOMBRE_RUBRO: Record<RubroLiquidacion, string> = {
   intereses: "intereses pagados",
 };
 
-function BotonMarca({ activo, onClick, titulo, etiqueta, children }: {
+function BotonMarca({ activo, onClick, titulo, etiqueta, azul, children }: {
   activo: boolean;
+  /** Azul para "pagada"; verde para "aceptó". */
+  azul?: boolean;
   onClick: () => void;
   titulo: string;
   etiqueta: string;
@@ -28,8 +30,10 @@ function BotonMarca({ activo, onClick, titulo, etiqueta, children }: {
       aria-pressed={activo}
       className={`shrink-0 rounded p-0.5 ${
         activo
-          ? "text-[var(--color-success)] hover:bg-white/50"
-          : "text-[var(--color-muted)]/50 hover:bg-[var(--color-success)]/15 hover:text-[var(--color-success)]"
+          ? `${azul ? "text-[#2a5d8f]" : "text-[var(--color-success)]"} hover:bg-white/50`
+          : azul
+            ? "text-[var(--color-muted)]/50 hover:bg-[#2a5d8f]/15 hover:text-[#2a5d8f]"
+            : "text-[var(--color-muted)]/50 hover:bg-[var(--color-success)]/15 hover:text-[var(--color-success)]"
       }`}
     >
       {children}
@@ -56,7 +60,7 @@ export function CeldaSocioLiquidacion({
   onQuitar?: (socioId: number) => void;
 }) {
   return (
-    <TableCell className={`font-medium text-xs ${aceptada || pagada ? "text-[#2e5c44]" : ""}`}>
+    <TableCell className={`font-medium text-xs ${pagada ? "text-[#2a5d8f]" : aceptada ? "text-[#2e5c44]" : ""}`}>
       <span className="flex items-center gap-1">
         {onAceptada && (
           <BotonMarca
@@ -71,6 +75,7 @@ export function CeldaSocioLiquidacion({
         {onPagada && f.neto_a_recibir > 0 && (
           <BotonMarca
             activo={pagada}
+            azul
             onClick={() => onPagada(f.id, !pagada)}
             titulo={pagada ? `Quitar la marca: a ${f.nombre} no se le ha pagado` : `Marcar que a ${f.nombre} ya se le pagó la liquidación`}
             etiqueta={pagada ? `Quitar pagada a ${f.nombre}` : `Marcar pagada a ${f.nombre}`}
@@ -94,7 +99,7 @@ export function CeldaSocioLiquidacion({
         {onQuitar && <BotonQuitarSocio nombre={f.nombre} onClick={() => onQuitar(f.id)} />}
       </span>
       {pagada && (
-        <span className="block text-[10px] font-semibold text-[#2e5c44]">Liquidación pagada · {formatCOP(f.neto_a_recibir)}</span>
+        <span className="block text-[10px] font-semibold text-[#2a5d8f]">Liquidación pagada · {formatCOP(f.neto_a_recibir)}</span>
       )}
       {aceptada && !pagada && (
         <span className="block text-[10px] font-normal text-[#2e5c44]">Aceptó su liquidación · {formatFechaCorta(aceptada)}</span>
