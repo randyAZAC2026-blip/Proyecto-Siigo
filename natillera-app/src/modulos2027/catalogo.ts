@@ -58,7 +58,7 @@ export const MODULOS_2027: Modulo2027[] = [
     nombre: "Préstamos",
     grupo: "Operación",
     estado: "en_construccion",
-    descripcion: "Solicitud → aprobación → desembolso → cuotas → abonos. Intereses causados cada mes sobre el saldo; cada abono va a un préstamo explícito.",
+    descripcion: "Solicitud → aprobación → desembolso → cuotas → abonos. Tope: lo que debe en préstamos no supera 4 veces su ahorro pagado. Intereses causados cada mes sobre el saldo; cada abono va a un préstamo explícito.",
     corrige: "Préstamos fantasma de $0, abonos al préstamo equivocado y abonos con fecha anterior al desembolso.",
     reemplaza: "Préstamos",
     fase: 1,
