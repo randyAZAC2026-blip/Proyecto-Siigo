@@ -30,7 +30,7 @@ CREATE TABLE natillera2027.reglas_ciclo (
   destino_multas            text    NOT NULL DEFAULT 'contador' CHECK (destino_multas IN ('contador', 'socios')),
   reparto_utilidades        text    NOT NULL DEFAULT 'ahorro_mensual',
   gastos_banco              text    NOT NULL DEFAULT 'iguales_entre_activos',
-  tope_efectivo             bigint
+  solo_banco                boolean NOT NULL DEFAULT true  -- nada en efectivo: todo por la cuenta bancaria
 );
 
 -- Personas y cuentas internas.
@@ -50,10 +50,11 @@ CREATE TABLE natillera2027.socios (
 CREATE TABLE natillera2027.cuentas (
   id        serial PRIMARY KEY,
   ciclo_id  int  NOT NULL REFERENCES natillera2027.ciclos(id),
-  tipo      text NOT NULL CHECK (tipo IN ('banco', 'efectivo', 'por_cobrar_prestamos', 'ahorro_socios',
+  -- Sin efectivo: el único lugar donde está la plata es la cuenta bancaria.
+  tipo      text NOT NULL CHECK (tipo IN ('banco', 'por_cobrar_prestamos', 'ahorro_socios', 'digitador',
                                           'utilidades', 'contador', 'premios', 'gastos')),
-  nombre    text NOT NULL,                    -- p. ej. "Bancolombia", "Efectivo – Ana"
-  custodio  text
+  nombre    text NOT NULL,                    -- p. ej. "Bancolombia", "Contador"
+  numero_cuenta text
 );
 
 -- Libro único: cada asiento cuadra (débitos = créditos).
@@ -64,7 +65,10 @@ CREATE TABLE natillera2027.asientos (
   tipo        text NOT NULL,                  -- aporte, desembolso, abono, interes, premio, pago_liquidacion, ...
   socio_id    bigint REFERENCES natillera2027.socios(id),
   descripcion text,
-  soporte     text,                           -- comprobante / movimiento del banco
+  soporte     text,                           -- comprobante
+  -- Nada en efectivo: todo asiento que mueve la cuenta banco lleva su
+  -- movimiento del extracto (regla por trigger, con solo_banco del ciclo).
+  movimiento_banco_id bigint,
   anulado     boolean NOT NULL DEFAULT false,
   creado_por  uuid,
   creado_en   timestamptz NOT NULL DEFAULT now()
@@ -160,7 +164,7 @@ CREATE TABLE natillera2027.cierres_mes (
   mes               date NOT NULL,
   extracto_cargado  boolean NOT NULL DEFAULT false,
   sin_pendientes    boolean NOT NULL DEFAULT false,
-  efectivo_contado  bigint,
+  banco_sin_asignar boolean NOT NULL DEFAULT false,  -- ningún movimiento del extracto sin unir
   intereses_causados boolean NOT NULL DEFAULT false,
   cerrado_por       uuid,
   cerrado_en        timestamptz,

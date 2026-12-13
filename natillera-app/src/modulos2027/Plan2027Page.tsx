@@ -14,7 +14,7 @@ export function Plan2027Page() {
           <Construction className="size-5 text-[var(--color-warning)]" /> Estructura 2027
         </h1>
         <p className="max-w-3xl text-sm text-[var(--color-muted)]">
-          Módulos que tendrá la natillera en 2027, con lo aprendido en 2026: un ciclo por año, reglas fijas del ciclo, libro único de
+          Módulos que tendrá la natillera en 2027, con lo aprendido en 2026: nada en efectivo (todo por la cuenta bancaria, por trazabilidad), un ciclo por año, reglas fijas del ciclo, libro único de
           movimientos, préstamos que nacen de un desembolso real, causación automática de intereses y cierre mensual. Ninguno está
           activo todavía.
         </p>
