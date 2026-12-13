@@ -87,7 +87,7 @@ export const MODULOS_2027: Modulo2027[] = [
     nombre: "Multas",
     grupo: "Operación",
     estado: "diseno",
-    descripcion: "Mora automática según las reglas del ciclo, con exoneración justificada.",
+    descripcion: "Mora automática de $1.000 por día de atraso desde el día 5, con exoneración justificada.",
     corrige: "Multas pendientes digitadas y reglas cambiando en la marcha.",
     fase: 2,
   },

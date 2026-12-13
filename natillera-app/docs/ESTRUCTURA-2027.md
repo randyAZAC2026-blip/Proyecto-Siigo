@@ -43,7 +43,7 @@
 - **Préstamos**: solicitud → aprobación → desembolso → cuotas → abonos. Intereses causados cada mes sobre el saldo y abono siempre a un préstamo explícito.
 - **Referidos**: préstamos a terceros con socio responsable y tasa de referido.
 - **Actividades y rifa polla**: evento, boletas por socio, premios y utilidad por boleta; boletas sin pagar quedan como deuda.
-- **Multas**: mora automática según reglas del ciclo, con exoneración justificada.
+- **Multas**: mora automática de $1.000 por día de atraso desde el día 5, con exoneración justificada.
 
 ### Cierre
 - **Cierre mensual**: checklist y bloqueo del mes.
