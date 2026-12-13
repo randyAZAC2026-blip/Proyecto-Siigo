@@ -17,7 +17,7 @@
 | Cuadre de caja con valores digitados y efectivo en manos de personas | Pagos y desembolsos en efectivo sin soporte | **Cero efectivo:** todo entra y sale por la cuenta bancaria; el cuadre es el extracto |
 | El pago de la liquidación era solo una marca | No existía el egreso "pago de liquidación" | El pago es una transferencia desde la cuenta bancaria, unida al socio |
 | Socios que no son socios (cuentas internas, Karina) | Un solo tipo de registro | Tipos claros: socio, referido y cuenta interna |
-| El contador recibía administración, multas y utilidades sin derecho, pero sin cuenta | No estaba modelado | Cuenta "Contador" con su saldo y su pago |
+| El contador recibía administración, multas y utilidades sin derecho, pero sin cuenta | No estaba modelado | **En 2027 no hay contador:** la administración va al fondo de fin de año; multas y utilidades sin derecho son de los socios |
 
 ## 2. Principios para 2027
 
@@ -25,7 +25,7 @@
 
 1. **Un ciclo = un año.** Todo lleva `ciclo_id`. Al cerrar el ciclo la liquidación queda congelada (foto inmutable) y 2028 empieza limpio con los saldos que pasen.
 2. **Reglas del ciclo, no reglas en el código.** Ahorro fijo mensual (cada socio elige su cuota al entrar y no la cambia en el año), rifa polla de $10.000, tasa socios (5 %), tasa referidos (10 %), administración ($100.000), multas como utilidad de los socios (se reparten según el ahorro), reparto de utilidades (por ahorro mes a mes), fecha de corte y mora: en `reglas_ciclo`, editables solo antes de abrir el ciclo.
-3. **Libro único de movimientos.** Cada peso entra o sale de una cuenta: banco, préstamos por cobrar, ahorro del socio, utilidades, contador y digitador. El cuadre de caja sale solo y siempre cuadra contra el extracto.
+3. **Libro único de movimientos.** Cada peso entra o sale de una cuenta: banco, préstamos por cobrar, ahorro del socio, utilidades y fondo de fin de año. El cuadre de caja sale solo y siempre cuadra contra el extracto.
 4. **Nada nace sin soporte.** Desembolso, pago y premio llevan su movimiento del extracto bancario; la IA sugiere, la persona confirma (nunca se concilia sola).
 5. **Causación automática.** Intereses mensuales, mora y deudas de boletas se generan solas y quedan como cuentas por cobrar del socio.
 6. **Cierre mensual.** Checklist (extracto cargado, sin movimientos del banco sin asignar, intereses causados) y bloqueo del mes cerrado.
@@ -49,7 +49,7 @@
 - **Cierre mensual**: checklist y bloqueo del mes.
 - **Cuadre de caja**: automático desde el libro: saldo del banco según el extracto contra lo registrado, por cobrar y por pagar.
 - **Liquidación del ciclo**: simulación en vivo, liquidación definitiva (foto), aceptación del socio, pago real y recibo PDF.
-- **Contador y digitador**: 80 % / 20 % de la administración y utilidades sin derecho, más su pago. Las multas no son del contador.
+- **Fondo de fin de año**: en 2027 no hay contador ni digitador. Solo se cobra la administración ($100.000 por socio activo, descontada en la liquidación) y va a un fondo para el espacio de fin de año 2027; sus gastos se pagan por transferencia y quedan registrados.
 
 ### Socios
 - **Socios**: alta, fecha de ingreso (utilidades desde), derechos por rubro, retiro con liquidación parcial.
@@ -57,7 +57,7 @@
 
 ### Configuración
 - **Reglas del ciclo**: parámetros del año.
-- **Usuarios y roles**: tesorería, contador, auditor, socio; PIN con cambio obligatorio.
+- **Usuarios y roles**: tesorería, auditor, socio; PIN con cambio obligatorio.
 - **Auditoría**: historial de cambios y anulaciones.
 
 ### Informes (se conservan)
@@ -68,7 +68,7 @@ Socios y aportes, estado de cuenta, liquidación, liquidación de préstamos, cu
 - `ciclos`, `reglas_ciclo`
 - `socios` (+ `tipo`: socio / referido / cuenta_interna, `fecha_ingreso`, `derechos`)
 - `compromisos_ahorro` + `cuotas_ahorro` (el ahorro del año como obligación, cuota por cuota)
-- `cuentas` (banco, contador, digitador, utilidades, por cobrar) — sin efectivo
+- `cuentas` (banco, utilidades, fondo de fin de año, por cobrar) — sin efectivo
 - `asientos` + `asiento_lineas` (libro único, débitos = créditos)
 - `prestamos`, `cuotas_prestamo`, `causaciones_interes`, `abonos` (con `prestamo_id` obligatorio)
 - `eventos` (actividades y rifa polla), `boletas`, `premios`
@@ -87,7 +87,7 @@ Socios y aportes, estado de cuenta, liquidación, liquidación de préstamos, cu
 4. Activar primero **Banco, Aportes y Préstamos**; luego Actividades y Multas; al final Portal del socio y Cierre mensual.
 5. Cada mes: cierre mensual con checklist.
 
-## 6. Aspectos tributarios y de control a validar (contador)
+## 6. Aspectos tributarios y de control a validar
 
 - GMF (4×1000) y gastos bancarios: se reparten por igual o se registran como gasto del ciclo (definir en reglas).
 - Rendimientos financieros de la cuenta: a quién pertenecen y cómo se reparten.

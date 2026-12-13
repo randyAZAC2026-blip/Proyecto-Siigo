@@ -29,7 +29,9 @@ CREATE TABLE natillera2027.reglas_ciclo (
   cuota_administracion      bigint  NOT NULL DEFAULT 100000,
   multa_mora_dia            bigint  NOT NULL DEFAULT 1000,   -- 2027: $1.000 por día de atraso
   cuotas_vencidas_retiro    int     NOT NULL DEFAULT 3,      -- con 3 cuotas de ahorro vencidas seguidas, el socio queda retirado
-  destino_multas            text    NOT NULL DEFAULT 'socios' CHECK (destino_multas IN ('contador', 'socios')),  -- 2027: utilidad de los socios, según el ahorro
+  destino_multas            text    NOT NULL DEFAULT 'socios' CHECK (destino_multas IN ('socios')),  -- 2027: utilidad de los socios, según el ahorro
+  -- 2027: no hay contador ni digitador; la administración va al fondo de fin de año.
+  destino_administracion    text    NOT NULL DEFAULT 'fondo_fin_de_ano' CHECK (destino_administracion IN ('fondo_fin_de_ano')),
   reparto_utilidades        text    NOT NULL DEFAULT 'ahorro_mensual',
   gastos_banco              text    NOT NULL DEFAULT 'iguales_entre_activos',
   solo_banco                boolean NOT NULL DEFAULT true  -- nada en efectivo: todo por la cuenta bancaria
@@ -79,9 +81,9 @@ CREATE TABLE natillera2027.cuentas (
   id        serial PRIMARY KEY,
   ciclo_id  int  NOT NULL REFERENCES natillera2027.ciclos(id),
   -- Sin efectivo: el único lugar donde está la plata es la cuenta bancaria.
-  tipo      text NOT NULL CHECK (tipo IN ('banco', 'por_cobrar_prestamos', 'ahorro_socios', 'digitador',
-                                          'utilidades', 'contador', 'premios', 'gastos')),
-  nombre    text NOT NULL,                    -- p. ej. "Bancolombia", "Contador"
+  tipo      text NOT NULL CHECK (tipo IN ('banco', 'por_cobrar_prestamos', 'ahorro_socios',
+                                          'utilidades', 'fondo_fin_de_ano', 'premios', 'gastos')),
+  nombre    text NOT NULL,                    -- p. ej. "Bancolombia", "Fondo de fin de año"
   numero_cuenta text
 );
 

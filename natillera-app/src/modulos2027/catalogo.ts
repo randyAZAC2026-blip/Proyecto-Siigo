@@ -119,11 +119,12 @@ export const MODULOS_2027: Modulo2027[] = [
     fase: 3,
   },
   {
-    clave: "contador",
-    nombre: "Contador y digitador",
+    clave: "fondo-fin-de-ano",
+    nombre: "Fondo de fin de año",
     grupo: "Cierre",
     estado: "diseno",
-    descripcion: "Cuentas propias de contador (80 % de la administración) y digitador (20 %), con su pago registrado. Las multas son utilidad de los socios (no del contador); las utilidades sin derecho, según la regla del ciclo.",
+    descripcion: "En 2027 no hay contador ni digitador: solo se cobra la administración ($100.000 por socio activo, descontada en la liquidación) y va a un fondo para el espacio de fin de año 2027, con sus gastos registrados por transferencia.",
+    corrige: "Administración repartida entre personas y sin control de en qué se gastaba.",
     fase: 3,
   },
   {
@@ -150,7 +151,7 @@ export const MODULOS_2027: Modulo2027[] = [
     nombre: "Reglas del ciclo",
     grupo: "Configuración",
     estado: "en_construccion",
-    descripcion: "Ahorro fijo mensual por socio, rifa polla de $10.000, tasas (5 % socios, 10 % referidos), administración (20 % digitador, 80 % contador), multas como utilidad de los socios, reparto de utilidades, corte el día 5 y mora.",
+    descripcion: "Ahorro fijo mensual por socio, rifa polla de $10.000, tasas (5 % socios, 10 % referidos), administración ($100.000 por socio, para el fondo de fin de año), multas y utilidades sin derecho como utilidad de los socios, reparto de utilidades, corte el día 5 y mora.",
     corrige: "Reglas metidas dentro de la vista de liquidación.",
     fase: 1,
   },
@@ -159,7 +160,7 @@ export const MODULOS_2027: Modulo2027[] = [
     nombre: "Usuarios y roles",
     grupo: "Configuración",
     estado: "diseno",
-    descripcion: "Tesorería, contador, auditor y socio; PIN con cambio obligatorio.",
+    descripcion: "Tesorería, auditor y socio; PIN con cambio obligatorio.",
     fase: 2,
   },
   {
