@@ -21,7 +21,7 @@ CREATE TABLE natillera2027.ciclos (
 CREATE TABLE natillera2027.reglas_ciclo (
   ciclo_id                  int PRIMARY KEY REFERENCES natillera2027.ciclos(id),
   ahorro_fijo               boolean NOT NULL DEFAULT true,   -- cada socio paga cada mes la cuota fija que eligió al entrar
-  cuota_ahorro_minima       bigint  NOT NULL DEFAULT 50000,
+  cuota_ahorro_minima       bigint  NOT NULL DEFAULT 50000,      -- 2027: mínimo $50.000 al mes, en múltiplos de $50.000
   rifa_chance_mensual       bigint  NOT NULL DEFAULT 10000,  -- 2027: sube de $5.000 a $10.000
   dia_corte                 int     NOT NULL DEFAULT 5,
   tasa_prestamo_socios      numeric NOT NULL DEFAULT 0.05,

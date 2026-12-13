@@ -151,7 +151,7 @@ export const MODULOS_2027: Modulo2027[] = [
     nombre: "Reglas del ciclo",
     grupo: "Configuración",
     estado: "en_construccion",
-    descripcion: "Ahorro fijo mensual por socio, rifa polla de $10.000, tasas (5 % socios, 10 % referidos), administración ($100.000 por socio, para el fondo de fin de año), multas y utilidades sin derecho como utilidad de los socios, reparto de utilidades, corte el día 5 y mora.",
+    descripcion: "Ahorro fijo mensual por socio (mínimo $50.000, en múltiplos de $50.000), rifa polla de $10.000, tasas (5 % socios, 10 % referidos), administración ($100.000 por socio, para el fondo de fin de año), multas y utilidades sin derecho como utilidad de los socios, reparto de utilidades, corte el día 5 y mora.",
     corrige: "Reglas metidas dentro de la vista de liquidación.",
     fase: 1,
   },
