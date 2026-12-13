@@ -39,7 +39,7 @@
 
 ### Operación
 - **Banco y conciliación**: importar extracto con huella única, reglas por cuenta de origen, sugerencia IA de socio y concepto, conciliación manual.
-- **Aportes**: ahorro y rifa chance del mes por socio; comprobantes que sube el socio quedan pendientes de validar.
+- **Aportes**: el socio entra debiendo su ahorro del año (compromiso = cuota fija × meses); se generan sus cuotas mensuales y cada pago abona a la más antigua; la cuota vencida es deuda con mora. Rifa polla de $10.000. Comprobantes del socio pendientes de validar.
 - **Préstamos**: solicitud → aprobación → desembolso → cuotas → abonos. Intereses causados cada mes sobre el saldo y abono siempre a un préstamo explícito.
 - **Referidos**: préstamos a terceros con socio responsable y tasa de referido.
 - **Actividades y rifa polla**: evento, boletas por socio, premios y utilidad por boleta; boletas sin pagar quedan como deuda.
@@ -67,6 +67,7 @@ Socios y aportes, estado de cuenta, liquidación, liquidación de préstamos, cu
 
 - `ciclos`, `reglas_ciclo`
 - `socios` (+ `tipo`: socio / referido / cuenta_interna, `fecha_ingreso`, `derechos`)
+- `compromisos_ahorro` + `cuotas_ahorro` (el ahorro del año como obligación, cuota por cuota)
 - `cuentas` (banco, contador, digitador, utilidades, por cobrar) — sin efectivo
 - `asientos` + `asiento_lineas` (libro único, débitos = créditos)
 - `prestamos`, `cuotas_prestamo`, `causaciones_interes`, `abonos` (con `prestamo_id` obligatorio)

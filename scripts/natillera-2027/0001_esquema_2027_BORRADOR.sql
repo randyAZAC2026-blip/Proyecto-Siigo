@@ -47,6 +47,32 @@ CREATE TABLE natillera2027.socios (
   derechos       text[] NOT NULL DEFAULT ARRAY['rifa', 'actividades', 'intereses']
 );
 
+-- Compromiso de ahorro: el socio entra "debiendo" su ahorro del año.
+-- Al ingresar se generan sus cuotas fijas (una por mes, desde su mes de
+-- ingreso hasta el cierre). Cada pago de ahorro abona a la cuota más antigua;
+-- la cuota vencida sin pagar es deuda del socio y causa mora.
+CREATE TABLE natillera2027.compromisos_ahorro (
+  id          bigserial PRIMARY KEY,
+  ciclo_id    int    NOT NULL REFERENCES natillera2027.ciclos(id),
+  socio_id    bigint NOT NULL REFERENCES natillera2027.socios(id),
+  cuota_fija  bigint NOT NULL CHECK (cuota_fija > 0),
+  meses       int    NOT NULL,
+  total       bigint GENERATED ALWAYS AS (cuota_fija * meses) STORED,
+  creado_en   timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (ciclo_id, socio_id)
+);
+
+CREATE TABLE natillera2027.cuotas_ahorro (
+  id             bigserial PRIMARY KEY,
+  compromiso_id  bigint NOT NULL REFERENCES natillera2027.compromisos_ahorro(id),
+  mes            date   NOT NULL,          -- primer día del mes
+  vence          date   NOT NULL,          -- día 5 del mes
+  valor          bigint NOT NULL,
+  pagado         bigint NOT NULL DEFAULT 0,
+  estado         text   NOT NULL DEFAULT 'pendiente' CHECK (estado IN ('pendiente', 'parcial', 'pagada', 'vencida')),
+  UNIQUE (compromiso_id, mes)
+);
+
 -- Cuentas del libro: dónde está cada peso.
 CREATE TABLE natillera2027.cuentas (
   id        serial PRIMARY KEY,
