@@ -129,10 +129,10 @@ export const MODULOS_2027: Modulo2027[] = [
   },
   {
     clave: "contador",
-    nombre: "Contador",
+    nombre: "Contador y digitador",
     grupo: "Cierre",
     estado: "diseno",
-    descripcion: "Cuenta propia: administración, multas y utilidades sin derecho, con su pago registrado.",
+    descripcion: "Cuentas propias de contador (80 % de la administración) y digitador (20 %), con su pago registrado. Multas y utilidades sin derecho: según la regla del ciclo (en 2026 el contador las donó a la natillera).",
     fase: 3,
   },
   {
