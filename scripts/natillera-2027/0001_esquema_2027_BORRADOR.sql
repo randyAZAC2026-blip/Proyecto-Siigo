@@ -28,6 +28,7 @@ CREATE TABLE natillera2027.reglas_ciclo (
   tasa_prestamo_referidos   numeric NOT NULL DEFAULT 0.10,
   cuota_administracion      bigint  NOT NULL DEFAULT 100000,
   multa_mora_dia            bigint  NOT NULL DEFAULT 500,
+  cuotas_vencidas_retiro    int     NOT NULL DEFAULT 3,      -- con 3 cuotas de ahorro vencidas seguidas, el socio queda retirado
   destino_multas            text    NOT NULL DEFAULT 'contador' CHECK (destino_multas IN ('contador', 'socios')),
   reparto_utilidades        text    NOT NULL DEFAULT 'ahorro_mensual',
   gastos_banco              text    NOT NULL DEFAULT 'iguales_entre_activos',

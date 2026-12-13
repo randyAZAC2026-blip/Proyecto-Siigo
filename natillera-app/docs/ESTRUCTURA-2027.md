@@ -39,7 +39,7 @@
 
 ### Operación
 - **Banco y conciliación**: importar extracto con huella única, reglas por cuenta de origen, sugerencia IA de socio y concepto, conciliación manual.
-- **Aportes**: el socio entra debiendo su ahorro del año (compromiso = cuota fija × meses); se generan sus cuotas mensuales y cada pago abona a la más antigua; la cuota vencida es deuda con mora. Rifa polla de $10.000. Comprobantes del socio pendientes de validar.
+- **Aportes**: el socio entra debiendo su ahorro del año (compromiso = cuota fija × meses); se generan sus cuotas mensuales y cada pago abona a la más antigua; la cuota vencida es deuda con mora; con 3 cuotas vencidas seguidas el socio queda retirado (se liquida sin utilidades). Rifa polla de $10.000. Comprobantes del socio pendientes de validar.
 - **Préstamos**: solicitud → aprobación → desembolso → cuotas → abonos. Intereses causados cada mes sobre el saldo y abono siempre a un préstamo explícito.
 - **Referidos**: préstamos a terceros con socio responsable y tasa de referido.
 - **Actividades y rifa polla**: evento, boletas por socio, premios y utilidad por boleta; boletas sin pagar quedan como deuda.

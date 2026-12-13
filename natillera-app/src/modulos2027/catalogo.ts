@@ -49,7 +49,7 @@ export const MODULOS_2027: Modulo2027[] = [
     nombre: "Aportes",
     grupo: "Operación",
     estado: "en_construccion",
-    descripcion: "El socio entra debiendo su ahorro del año: al ingresar se generan sus cuotas fijas mensuales. Cada pago abona a la cuota más antigua; la vencida es deuda y causa mora. Rifa polla de $10.000 al mes. Los comprobantes que sube el socio quedan pendientes de validar.",
+    descripcion: "El socio entra debiendo su ahorro del año: al ingresar se generan sus cuotas fijas mensuales. Cada pago abona a la cuota más antigua; la vencida es deuda y causa mora; con 3 cuotas vencidas seguidas el socio queda retirado. Rifa polla de $10.000 al mes. Los comprobantes que sube el socio quedan pendientes de validar.",
     reemplaza: "Control de pagos",
     fase: 1,
   },
