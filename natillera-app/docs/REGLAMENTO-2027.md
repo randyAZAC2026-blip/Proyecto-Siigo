@@ -41,38 +41,41 @@
 20. **Interés: 5 % mensual para socios y 10 % mensual para referidos**, sobre el saldo. Se cobra cada mes y vence el día 5 junto con el ahorro.
 21. El mes en que se entrega el préstamo se cobra completo *(por confirmar)*.
 22. Cada abono va a un **préstamo específico**: primero cubre los intereses del mes y después el capital. Se puede abonar a capital en cualquier momento.
-23. Todo préstamo debe quedar **pagado al 30 de noviembre**; lo que se deba se descuenta en la liquidación. No se entregan préstamos nuevos después del 30 de septiembre *(por confirmar)*.
-24. Si el referido no paga, la deuda se le **descuenta al socio responsable** en su liquidación. Si un socio queda retirado, su préstamo se cruza con su ahorro y debe pagar la diferencia.
+23. **Los intereses son de quien pide el préstamo:** lo que el socio paga en intereses se le **suma a él en su liquidación**, como un ahorro más. No se reparten entre los demás. Los intereses que no pague no le suman.
+24. Los intereses que pagan los **referidos** (10 %) se reparten entre todos los socios según el ahorro *(por confirmar)*.
+25. Todo préstamo debe quedar **pagado al 30 de noviembre**; lo que se deba se descuenta en la liquidación. No se entregan préstamos nuevos después del 30 de septiembre *(por confirmar)*.
+26. Si el referido no paga, la deuda se le **descuenta al socio responsable** en su liquidación. Si un socio queda retirado, su préstamo se cruza con su ahorro y debe pagar la diferencia.
 
 ## 7. Actividades
 
-25. Cada actividad se registra con sus boletas por socio, el valor de la boleta y los premios.
-26. La utilidad es **lo vendido menos los premios**, y se reparte **por cada boleta vendida**.
-27. La boleta que el socio no pague queda como deuda y se descuenta en su liquidación.
+27. Cada actividad se registra con sus boletas por socio, el valor de la boleta y los premios.
+28. La utilidad es **lo vendido menos los premios**, y se reparte **por cada boleta vendida**.
+29. La boleta que el socio no pague queda como deuda y se descuenta en su liquidación.
 
 ## 8. Administración y gastos
 
-28. En 2027 **no hay contador ni digitador**. Solo se cobra la **administración: $100.000 por socio activo**, descontada en la liquidación.
-29. Lo recaudado va a un **fondo para el espacio de fin de año 2027**. Los gastos del evento se pagan por transferencia y quedan registrados.
-30. Los **gastos del banco** (cuota de manejo, 4×1000 y otros) se reparten por igual entre los socios activos.
+30. En 2027 **no hay contador ni digitador**. Solo se cobra la **administración: $100.000 por socio activo**, descontada en la liquidación.
+31. Lo recaudado va a un **fondo para el espacio de fin de año 2027**. Los gastos del evento se pagan por transferencia y quedan registrados.
+32. Los **gastos del banco** (cuota de manejo, 4×1000 y otros) se reparten por igual entre los socios activos.
 
 ## 9. Utilidades
 
-31. Los **intereses de préstamos, la rifa polla y las multas** son de todos: se reparten **según el ahorro, mes a mes**, entre los socios que estaban en ese mes.
-32. Las **actividades** se reparten por boleta vendida (vendido menos premios).
-33. Lo que todavía no se ha pagado (intereses, multas o boletas pendientes) no se reparte hasta que entre.
-34. Si un socio no tiene derecho a un rubro, esa parte se reparte entre los demás socios.
+33. La **rifa polla y las multas** son de todos: se reparten **según el ahorro, mes a mes**, entre los socios que estaban en ese mes.
+34. Los **intereses de préstamos** son de quien pidió el préstamo y se le suman a él (ver regla de préstamos).
+35. Las **actividades** se reparten por boleta vendida (vendido menos premios).
+36. Lo que todavía no se ha pagado (intereses, multas o boletas pendientes) no cuenta hasta que entre.
+37. Si un socio no tiene derecho a un rubro, esa parte se reparte entre los demás socios.
 
 ## 10. Liquidación
 
-35. **Neto a recibir** = ahorro + utilidades (intereses, rifa, multas y actividades) − préstamos y deudas − administración − gastos del banco.
-36. Cada socio recibe su **recibo de liquidación** y lo **acepta en la app** antes del pago.
-37. El pago se hace **por transferencia** y queda marcado como pagado.
-38. Si el neto da negativo, el socio paga la diferencia antes del **15 de diciembre** *(por confirmar)*.
+38. **Neto a recibir** = ahorro + intereses que pagó de sus préstamos + utilidades (rifa, multas y actividades) − préstamos y deudas − administración − gastos del banco.
+39. Cada socio recibe su **recibo de liquidación** y lo **acepta en la app** antes del pago.
+40. El pago se hace **por transferencia** y queda marcado como pagado.
+41. Si el neto da negativo, el socio paga la diferencia antes del **15 de diciembre** *(por confirmar)*.
 
 ## 11. Control
 
-39. Cada mes la tesorería carga el extracto del banco, asigna todos los movimientos y **cierra el mes**. Un mes cerrado no se modifica.
-40. Todo cambio o anulación queda registrado con quién, cuándo y por qué. No se borran pagos.
-41. Los socios consultan su estado en la app cuando quieran. Cualquier diferencia se reporta con captura y soporte.
+42. Cada mes la tesorería carga el extracto del banco, asigna todos los movimientos y **cierra el mes**. Un mes cerrado no se modifica.
+43. Todo cambio o anulación queda registrado con quién, cuándo y por qué. No se borran pagos.
+44. Los socios consultan su estado en la app cuando quieran. Cualquier diferencia se reporta con captura y soporte.
 

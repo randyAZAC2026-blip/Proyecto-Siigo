@@ -33,7 +33,10 @@ CREATE TABLE natillera2027.reglas_ciclo (
   destino_multas            text    NOT NULL DEFAULT 'socios' CHECK (destino_multas IN ('socios')),  -- 2027: utilidad de los socios, según el ahorro
   -- 2027: no hay contador ni digitador; la administración va al fondo de fin de año.
   destino_administracion    text    NOT NULL DEFAULT 'fondo_fin_de_ano' CHECK (destino_administracion IN ('fondo_fin_de_ano')),
-  reparto_utilidades        text    NOT NULL DEFAULT 'ahorro_mensual',
+  reparto_utilidades        text    NOT NULL DEFAULT 'ahorro_mensual',  -- rifa polla y multas
+  -- 2027: los intereses que paga un socio son suyos (se le suman en su liquidación);
+  -- los de referidos se reparten entre todos según el ahorro (por confirmar).
+  destino_intereses         text    NOT NULL DEFAULT 'prestatario' CHECK (destino_intereses IN ('prestatario', 'todos')),
   gastos_banco              text    NOT NULL DEFAULT 'iguales_entre_activos',
   solo_banco                boolean NOT NULL DEFAULT true  -- nada en efectivo: todo por la cuenta bancaria
 );
