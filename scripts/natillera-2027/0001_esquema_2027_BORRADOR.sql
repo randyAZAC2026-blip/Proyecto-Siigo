@@ -192,6 +192,22 @@ CREATE TABLE natillera2027.movimientos_banco (
   asiento_id  bigint REFERENCES natillera2027.asientos(id)
 );
 
+-- Aprendizaje de cuentas de origen: qué socio consigna desde cada cuenta y qué
+-- suele pagar. Arranca con lo aprendido en 2026 (public.aprendizaje_cuentas_origen,
+-- supabase-aprendizaje-cuentas.sql) y se sigue alimentando con cada conciliación,
+-- para sugerir socio y concepto cuando lleguen movimientos de cuentas conocidas.
+CREATE TABLE natillera2027.cuentas_origen (
+  dependencia    text   NOT NULL,
+  socio_id       bigint NOT NULL REFERENCES natillera2027.socios(id),
+  veces          int    NOT NULL DEFAULT 0,
+  principal      boolean NOT NULL DEFAULT false,
+  monto_tipico   bigint,
+  conceptos      jsonb  NOT NULL DEFAULT '{}'::jsonb,
+  desde_2026     boolean NOT NULL DEFAULT false,
+  actualizado_en timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (dependencia, socio_id)
+);
+
 -- Cierre mensual.
 CREATE TABLE natillera2027.cierres_mes (
   ciclo_id          int  NOT NULL REFERENCES natillera2027.ciclos(id),

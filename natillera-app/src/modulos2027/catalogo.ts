@@ -39,7 +39,7 @@ export const MODULOS_2027: Modulo2027[] = [
     nombre: "Banco y conciliación",
     grupo: "Operación",
     estado: "en_construccion",
-    descripcion: "Única caja de la natillera (nada en efectivo): todo entra y sale por la cuenta bancaria. Extracto con huella única por movimiento, reglas por cuenta de origen y sugerencia IA de socio y concepto; la persona siempre confirma.",
+    descripcion: "Única caja de la natillera (nada en efectivo): todo entra y sale por la cuenta bancaria. Extracto con huella única por movimiento, reglas por cuenta de origen y sugerencia IA de socio y concepto; la persona siempre confirma. Arranca con lo aprendido en 2026: qué socio consigna desde cada cuenta y qué suele pagar.",
     corrige: "Efectivo sin soporte, movimientos cargados dos veces y transferencias asignadas al socio equivocado.",
     reemplaza: "Banco",
     fase: 1,

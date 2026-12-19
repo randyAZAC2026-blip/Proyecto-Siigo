@@ -74,6 +74,7 @@ Socios y aportes, estado de cuenta, liquidación, liquidación de préstamos, cu
 - `eventos` (actividades y rifa polla), `boletas`, `premios`
 - `multas` (automáticas, con exoneración)
 - `movimientos_banco` (+ `huella` única), `conciliaciones`
+- `cuentas_origen` (aprendizaje: cuenta → socio, montos y conceptos típicos; arranca con lo de 2026 en `aprendizaje_cuentas_origen`)
 - `cierres_mes`
 - `liquidaciones` (foto por ciclo) + `liquidacion_detalle` + `pagos_liquidacion` + `aceptaciones`
 - `comprobantes_socio` (soportes subidos por el socio)
