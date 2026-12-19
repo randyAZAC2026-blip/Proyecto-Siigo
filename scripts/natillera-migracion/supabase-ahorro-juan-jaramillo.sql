@@ -7,7 +7,9 @@
 --   · Pago #116 de enero: $51.000 → $50.000.
 --   · Pago #148 ($53.000) pasa de enero a mayo.
 --   · Se agregan $47.000 de ahorro en mayo (ajuste).
--- Queda: cada mes $100.000 y total $900.000. Neto a recibir ≈ $1.041.934.
+--   · Se agrega la rifa polla de mayo ($5.000).
+-- Queda: cada mes $100.000 (total $900.000) y rifa en todos esos meses menos
+-- diciembre ($40.000). Neto a recibir ≈ $1.042.007.
 -- Si los pagos ya cambiaron, no hace nada.
 -- ============================================================
 
@@ -28,13 +30,16 @@ BEGIN
   INSERT INTO public.transacciones (socio_id, periodo_id, concepto, tipo, valor, fecha_pago, notas, fila_origen)
   VALUES (89, 6, 'AHORRO', 'ingreso', 47000, DATE '2026-05-30', 'Ajuste: completa el ahorro de mayo a $100.000',
           -(floor(extract(epoch FROM clock_timestamp()) * 1000000))::bigint);
+  INSERT INTO public.transacciones (socio_id, periodo_id, concepto, tipo, valor, fecha_pago, notas, fila_origen)
+  VALUES (89, 6, 'RIFA_CHANCE', 'ingreso', 5000, DATE '2026-05-30', 'Ajuste: rifa polla de mayo',
+          -(floor(extract(epoch FROM clock_timestamp()) * 1000000))::bigint - 1);
 
   INSERT INTO public.movimientos (socio_id, transaccion_id, tipo, concepto, valor, fecha, metadata)
   VALUES (89, 116, 'ingreso', 'CORRECCION_AHORRO', 0, current_date,
           jsonb_build_object('motivo', 'ahorro de $100.000 cada mes (dic a nov sin jun, jul ni ago)',
                              'tx_116', jsonb_build_object('antes', 51000, 'despues', 50000),
                              'tx_148', jsonb_build_object('periodo_antes', 2, 'periodo_despues', 6),
-                             'agregado_mayo', 47000, 'fecha', now()));
+                             'agregado_mayo', 47000, 'rifa_mayo', 5000, 'fecha', now()));
 END
 $q$;
 
