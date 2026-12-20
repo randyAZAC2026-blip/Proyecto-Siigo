@@ -57,7 +57,7 @@
 
 ## 8. Administración y gastos
 
-33. En 2027 **no hay contador ni digitador**. Solo se cobra la **administración: $80.000 por socio activo** en el año, descontada en la liquidación.
+33. En 2027 **no hay contador ni digitador**. Solo se cobra la **administración: $100.000 por socio activo** en el año, descontada en la liquidación.
 34. Lo recaudado va a un **fondo para el espacio de fin de año 2027**. Los gastos del evento se pagan por transferencia y quedan registrados.
 35. Los **gastos del banco** (cuota de manejo, 4×1000 y otros) se reparten por igual entre los socios activos.
 
