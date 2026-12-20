@@ -34,9 +34,8 @@ CREATE TABLE natillera2027.reglas_ciclo (
   -- 2027: no hay contador ni digitador; la administración va al fondo de fin de año.
   destino_administracion    text    NOT NULL DEFAULT 'fondo_fin_de_ano' CHECK (destino_administracion IN ('fondo_fin_de_ano')),
   reparto_utilidades        text    NOT NULL DEFAULT 'ahorro_mensual',  -- rifa polla y multas
-  -- 2027: los intereses que paga un socio son suyos (se le suman en su liquidación);
-  -- los de referidos se reparten entre todos según el ahorro (por confirmar).
-  destino_intereses         text    NOT NULL DEFAULT 'prestatario' CHECK (destino_intereses IN ('prestatario', 'todos')),
+  -- 2027: los intereses son de los socios que prestaron la plata, en proporción a lo que puso cada uno.
+  destino_intereses         text    NOT NULL DEFAULT 'prestamistas' CHECK (destino_intereses IN ('prestamistas')),
   gastos_banco              text    NOT NULL DEFAULT 'iguales_entre_activos',
   solo_banco                boolean NOT NULL DEFAULT true  -- nada en efectivo: todo por la cuenta bancaria
 );
@@ -128,6 +127,16 @@ CREATE TABLE natillera2027.prestamos (
   fecha_desembolso   date,
   asiento_desembolso bigint REFERENCES natillera2027.asientos(id),
   aprobado_por       uuid[]
+);
+
+-- Quién financia cada préstamo: uno o varios socios ponen parte de su ahorro.
+-- Intereses y abonos a capital se reparten entre ellos según su porcentaje.
+CREATE TABLE natillera2027.prestamo_prestamistas (
+  prestamo_id  bigint NOT NULL REFERENCES natillera2027.prestamos(id),
+  socio_id     bigint NOT NULL REFERENCES natillera2027.socios(id),
+  aporte       bigint NOT NULL CHECK (aporte > 0),   -- lo que pone este socio
+  -- porcentaje = aporte / monto del préstamo (la suma de aportes = monto)
+  PRIMARY KEY (prestamo_id, socio_id)
 );
 
 CREATE TABLE natillera2027.causaciones_interes (
