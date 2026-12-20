@@ -24,7 +24,7 @@
 0. **Nada en efectivo.** Todo se maneja por la cuenta bancaria de la natillera, por trazabilidad: ahorros, rifas, boletas, préstamos, abonos, premios y pagos de liquidación entran y salen solo por transferencia o consignación. Cada peso queda en el extracto.
 
 1. **Un ciclo = un año.** Todo lleva `ciclo_id`. Al cerrar el ciclo la liquidación queda congelada (foto inmutable) y 2028 empieza limpio con los saldos que pasen.
-2. **Reglas del ciclo, no reglas en el código.** Ahorro fijo mensual (cada socio elige su cuota al entrar, mínimo $50.000 en múltiplos de $50.000, y no la cambia en el año), rifa polla de $10.000, tasa socios (5 %), tasa referidos (10 %), administración (valor por confirmar), multas como utilidad de los socios (se reparten según el ahorro), reparto de utilidades (rifa y multas por ahorro mes a mes; intereses para quien pide el préstamo), fecha de corte y mora: en `reglas_ciclo`, editables solo antes de abrir el ciclo.
+2. **Reglas del ciclo, no reglas en el código.** Ahorro fijo mensual (cada socio elige su cuota al entrar, mínimo $50.000 en múltiplos de $50.000, y no la cambia en el año), rifa polla de $10.000, tasa socios (5 %), tasa referidos (10 %), administración ($80.000), multas como utilidad de los socios (se reparten según el ahorro), reparto de utilidades (rifa y multas por ahorro mes a mes; intereses para quien pide el préstamo), fecha de corte y mora: en `reglas_ciclo`, editables solo antes de abrir el ciclo.
 3. **Libro único de movimientos.** Cada peso entra o sale de una cuenta: banco, préstamos por cobrar, ahorro del socio, utilidades y fondo de fin de año. El cuadre de caja sale solo y siempre cuadra contra el extracto.
 4. **Nada nace sin soporte.** Desembolso, pago y premio llevan su movimiento del extracto bancario; la IA sugiere, la persona confirma (nunca se concilia sola).
 5. **Causación automática.** Intereses mensuales, mora y deudas de boletas se generan solas y quedan como cuentas por cobrar del socio.
@@ -49,7 +49,7 @@
 - **Cierre mensual**: checklist y bloqueo del mes.
 - **Cuadre de caja**: automático desde el libro: saldo del banco según el extracto contra lo registrado, por cobrar y por pagar.
 - **Liquidación del ciclo**: simulación en vivo, liquidación definitiva (foto), aceptación del socio, pago real y recibo PDF.
-- **Fondo de fin de año**: en 2027 no hay contador ni digitador. Solo se cobra la administración (por socio activo, valor por confirmar, descontada en la liquidación) y va a un fondo para el espacio de fin de año 2027; sus gastos se pagan por transferencia y quedan registrados.
+- **Fondo de fin de año**: en 2027 no hay contador ni digitador. Solo se cobra la administración ($80.000 por socio activo, descontada en la liquidación) y va a un fondo para el espacio de fin de año 2027; sus gastos se pagan por transferencia y quedan registrados.
 
 ### Socios
 - **Socios**: alta, fecha de ingreso (utilidades desde), derechos por rubro, retiro con liquidación parcial.
