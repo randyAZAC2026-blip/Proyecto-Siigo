@@ -58,7 +58,7 @@ export const MODULOS_2027: Modulo2027[] = [
     nombre: "Préstamos",
     grupo: "Operación",
     estado: "en_construccion",
-    descripcion: "Solicitud → aprobación → desembolso → cuotas → abonos. Tope: lo que debe en préstamos no supera 4 veces su ahorro pagado. Intereses causados cada mes sobre el saldo; cada abono va a un préstamo explícito. Lo financian uno o varios socios prestamistas con su ahorro (se pueden unir para un préstamo más grande); los intereses y abonos son de ellos, según el porcentaje que puso cada uno.",
+    descripcion: "Solicitud → aprobación → desembolso → cuotas → abonos. Tope: lo que debe en préstamos no supera 4 veces su ahorro pagado. Intereses causados cada mes sobre el saldo; cada abono va a un préstamo explícito. Cada socio presta de su propio ahorro a quien consiga (socio o referido), solo o unido con otros; los intereses son solo de quien presta, según lo que puso cada uno, y no se reparten entre todos.",
     corrige: "Préstamos fantasma de $0, abonos al préstamo equivocado y abonos con fecha anterior al desembolso.",
     reemplaza: "Préstamos",
     fase: 1,
