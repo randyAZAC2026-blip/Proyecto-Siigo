@@ -27,7 +27,7 @@ CREATE TABLE natillera2027.reglas_ciclo (
   tasa_prestamo_socios      numeric NOT NULL DEFAULT 0.05,
   tasa_prestamo_referidos   numeric NOT NULL DEFAULT 0.10,
   tope_prestamo_veces_ahorro numeric NOT NULL DEFAULT 4,       -- 2027: lo que debe en préstamos ≤ 4 × su ahorro pagado a la fecha
-  cuota_administracion      bigint  NOT NULL DEFAULT 100000,
+  cuota_administracion      bigint,                          -- 2027: valor por confirmar
   multa_mora_dia            bigint  NOT NULL DEFAULT 1000,   -- 2027: $1.000 por día de atraso
   cuotas_vencidas_retiro    int     NOT NULL DEFAULT 3,      -- con 3 cuotas de ahorro vencidas seguidas, el socio queda retirado
   destino_multas            text    NOT NULL DEFAULT 'socios' CHECK (destino_multas IN ('socios')),  -- 2027: utilidad de los socios, según el ahorro
