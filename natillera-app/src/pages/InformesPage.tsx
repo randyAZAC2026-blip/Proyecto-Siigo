@@ -1,5 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import {
+  AlertTriangle,
   Calculator,
   ChevronRight,
   FileSpreadsheet,
@@ -41,6 +42,12 @@ const SECCIONES: { titulo: string; descripcion: string; fichas: Ficha[] }[] = [
     descripcion: "Cuánto le corresponde a cada socio al liquidar.",
     fichas: [
       {
+        vista: "pendientes",
+        titulo: "Moras y rifas atrasadas",
+        descripcion: "Cuotas de ahorro e intereses vencidos, mora de $500 por día y boletas de rifa sin pagar, socio por socio.",
+        Icon: AlertTriangle,
+      },
+      {
         vista: "liquidacion",
         titulo: "Liquidación",
         descripcion: "Aportes menos deducciones: el neto a recibir por socio si se cierra hoy.",
@@ -49,7 +56,7 @@ const SECCIONES: { titulo: string; descripcion: string; fichas: Ficha[] }[] = [
       {
         vista: "simulador",
         titulo: "Simulador de cierre",
-        descripcion: "Prueba reglas de reparto de utilidades y préstamos antes de cerrar.",
+        descripcion: "Proyección al cierre de noviembre 2027 y reparto de utilidades por ahorro o por lo que cada socio usa en préstamos.",
         Icon: Calculator,
       },
     ],

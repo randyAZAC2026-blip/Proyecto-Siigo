@@ -192,6 +192,8 @@ export interface Liquidacion {
   deducc_multas: number;
   deducc_mora_intereses: number;
   deducc_mora_ahorro: number;
+  /** Boletas de rifa/actividad sin pagar cuyo evento ya pasó. */
+  deducc_rifas?: number;
   neto_a_recibir: number;
   /** Parte de deducc_prestamo que viene de préstamos de sus referidos. */
   deducc_prestamo_referidos?: number;
@@ -282,7 +284,15 @@ export interface MoraAhorroReporte {
 export type ModoMora = "cobrar" | "porcentaje" | "condonar" | "manual";
 export type ModoPrestamos = "total" | "capital_vencido" | "no_descontar";
 export type ModoUtilidad = "toda" | "reserva" | "porcentaje" | "no_repartir";
-export type ModoReparto = "igual" | "proporcional_ahorro" | "proporcional_aportes";
+export type ModoReparto =
+  | "igual"
+  | "proporcional_ahorro"
+  | "proporcional_aportes"
+  /** Según los intereses que pagó cada socio por sus préstamos. */
+  | "proporcional_intereses"
+  /** Una parte por ahorro y otra por intereses pagados (peso_prestamo). */
+  | "mixto";
+export type ModoRifas = "descontar" | "no_descontar";
 
 export interface SimuladorParams {
   fecha_corte?: string;
@@ -290,7 +300,11 @@ export interface SimuladorParams {
   mora_intereses?: { modo: ModoMora; valor?: number };
   prestamos?: { modo: ModoPrestamos };
   utilidad?: { modo: ModoUtilidad; reserva?: number; porcentaje?: number };
-  reparto?: { modo: ModoReparto };
+  reparto?: { modo: ModoReparto; peso_prestamo?: number };
+  /** Boletas sin pagar: se descuentan del neto (default) o no. */
+  rifas?: { modo: ModoRifas };
+  /** Proyecta al cierre `hasta` (YYYY-MM-DD). recuperacion: 0..1 de lo atrasado que se paga. */
+  proyeccion?: { hasta: string; recuperacion?: number };
 }
 
 export interface SimuladorSocio {
@@ -301,15 +315,25 @@ export interface SimuladorSocio {
   rifa_chance: number;
   intereses_pagados: number;
   total_aportes: number;
+  cuota_sostenimiento: number;
+  ahorro_proyectado: number;
+  intereses_proyectados: number;
   mora_ahorro_bruta: number;
   mora_intereses_bruta: number;
   deducc_prestamo_aplicada: number;
   deducc_multas: number;
   deducc_mora_ahorro: number;
   deducc_mora_intereses: number;
+  boletas_pendientes: number;
+  deducc_rifas: number;
   participacion_utilidad: number;
+  utilidad_por_ahorro: number;
+  utilidad_por_prestamo: number;
   proporcion: number;
   neto_a_recibir: number;
+  /** Solo con proyección: neto a hoy y la diferencia contra el proyectado. */
+  neto_real?: number;
+  diferencia?: number;
 }
 
 export interface SimuladorResultado {
@@ -326,11 +350,73 @@ export interface SimuladorResultado {
     total_mora_intereses_bruta: number;
     total_mora_ahorro_cobrada: number;
     total_mora_intereses_cobrada: number;
+    total_rifas_descontadas: number;
+    total_ahorro_proyectado: number;
+    total_intereses_proyectados: number;
+    utilidad_repartida: number;
     total_neto: number;
     socios_negativos: number;
     socios_positivos: number;
+    /** Solo con proyección. */
+    total_neto_real?: number;
+    utilidad_real?: number;
+    cuotas_futuras?: number;
   };
   socios: SimuladorSocio[];
+}
+
+// ---------------- Pendientes por socio (moras y rifas atrasadas) ----------------
+
+export interface PendienteAhorro {
+  periodo: string;
+  fecha_corte: string | null;
+  dias_atraso: number;
+  valor: number;
+  mora: number;
+}
+export interface PendienteInteres {
+  prestamo_id: number;
+  vencimiento: string;
+  dias_atraso: number;
+  valor: number;
+  mora: number;
+}
+export interface PendienteRifa {
+  boleta_id: number;
+  actividad_id: number;
+  actividad: string;
+  tipo: string;
+  numero: string;
+  fecha_evento: string | null;
+  dias_atraso: number;
+  valor: number;
+}
+export interface PendienteSocio {
+  socio_id: number;
+  socio: string;
+  ahorros_atrasados: number;
+  valor_ahorros: number;
+  mora_ahorros: number;
+  intereses_atrasados: number;
+  valor_intereses: number;
+  mora_intereses: number;
+  boletas_atrasadas: number;
+  valor_rifas: number;
+  total: number;
+  detalle: { ahorros: PendienteAhorro[]; intereses: PendienteInteres[]; rifas: PendienteRifa[] };
+}
+export interface PendientesReporte {
+  fecha_corte: string;
+  totales: {
+    socios: number;
+    valor_ahorros: number;
+    mora_ahorros: number;
+    valor_intereses: number;
+    mora_intereses: number;
+    valor_rifas: number;
+    total: number;
+  };
+  socios: PendienteSocio[];
 }
 
 export interface MatrizPrestamos {
@@ -940,6 +1026,8 @@ const apiHttp = {
   moraAhorros: (detalle = false) =>
     get<MoraAhorroReporte>(`/api/mora-ahorros${detalle ? "?detalle=true" : ""}`),
   liquidacion: () => get<Liquidacion[]>("/api/liquidacion"),
+  pendientes: (fechaCorte?: string) =>
+    get<PendientesReporte>(`/api/pendientes${fechaCorte ? `?fecha_corte=${fechaCorte}` : ""}`),
   bancos: () => get<Banco[]>("/api/bancos"),
   ahorrosPorPeriodo: () => get<PeriodoResumen[]>("/api/ahorros-por-periodo"),
   deudores: () => get<Deudor[]>("/api/deudores"),

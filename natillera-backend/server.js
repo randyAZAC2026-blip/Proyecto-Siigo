@@ -24,6 +24,7 @@ import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import express from "express";
 import cors from "cors";
+import * as motor from "../natillera-app/src/lib/natillera/motorLiquidacion.js";
 
 // Reutilizamos el schema/DDL/vistas del script de migración para que
 // una versión nueva del backend recree automáticamente cualquier vista
@@ -217,516 +218,94 @@ function pivot(filas) {
   return { meses, socios: [...porSocio.values()] };
 }
 
-// ---------------- Liquidación real ----------------
-// Cada socio recibe lo que aportó (ahorro + actividades + rifa +
-// intereses pagados) menos sus deudas pendientes (saldo préstamo + multas
-// + mora de intereses calculada dinámicamente por socio).
-app.get("/api/liquidacion", (_req, res) => {
-  const base = query(`
-    SELECT id, nombre, cuota_sostenimiento,
-           ahorro, actividades, rifa_chance, intereses_pagados, total_aportes,
-           deducc_prestamo, deducc_multas, neto_a_recibir
-      FROM vw_liquidacion_anual
-  `);
-  // Sumamos la mora pendiente por socio (préstamos + ahorros).
-  const moraInt = calcularMoraPrestamos(db);
-  const idxInt = new Map();
-  for (const m of moraInt) {
-    idxInt.set(m.socio_id, (idxInt.get(m.socio_id) || 0) + m.mora_pendiente);
-  }
-  const moraAho = calcularMoraAhorros(db);
-  const idxAho = new Map();
-  for (const m of moraAho) idxAho.set(m.socio_id, m.mora_pendiente);
-
-  const enriquecido = base.map((r) => {
-    const mInt = idxInt.get(r.id) || 0;
-    const mAho = idxAho.get(r.id) || 0;
-    return {
-      ...r,
-      deducc_mora_intereses: mInt,
-      deducc_mora_ahorro: mAho,
-      neto_a_recibir: r.neto_a_recibir - mInt - mAho,
-    };
-  });
-  enriquecido.sort((a, b) => b.neto_a_recibir - a.neto_a_recibir);
-  res.json(enriquecido);
-});
-
-// ---------------- Mora por intereses de préstamo ----------------
-// Regla de negocio:
-//   Cada préstamo tiene un aniversario mensual = mismo día del mes que su
-//   fecha_desembolso. Ej: préstamo 17-ago genera vencimientos el 17-sep,
-//   17-oct, 17-nov… Si el interés se paga después del vencimiento, se
-//   cobra $500 por cada día de atraso. Si aún no se ha pagado, la mora
-//   crece día a día hasta el momento del cálculo.
+// ---------------- Liquidación, mora, rifas y simulador ----------------
+// Todo el cálculo vive en natillera-app/src/lib/natillera/motorLiquidacion.js
+// (el mismo que usa el modo Supabase). Aquí solo se cargan los datos.
 //
-// Se hace matching FIFO: el pago #1 de intereses cubre el vencimiento #1,
-// el pago #2 cubre el vencimiento #2, y así sucesivamente. La fecha del
-// pago vs la fecha del vencimiento determina la mora de esa cuota.
-const MORA_POR_DIA = 500;
-// Fecha desde la cual empieza a aplicar la regla de mora. Nada anterior
-// a esta fecha genera mora, aunque el vencimiento sea previo.
-const MORA_APLICA_DESDE = process.env.MORA_DESDE || "2026-08-01";
-// Interruptor maestro. Por defecto la regla está DESACTIVADA — las cifras
-// que se calculaban no reflejaban mora real. Para activarla: env
-// MORA_HABILITADA=true al arrancar el backend.
-const MORA_HABILITADA = process.env.MORA_HABILITADA === "true";
+// Mora: $500/día desde MORA_DESDE (default 2026-08-01). Se COBRA por
+// defecto; para apagarla: MORA_HABILITADA=false al arrancar el backend.
+const CONFIG_MORA = {
+  habilitada: process.env.MORA_HABILITADA !== "false",
+  desde: process.env.MORA_DESDE || motor.MORA_DESDE,
+};
 
-function calcularMoraPrestamos(db, hoyISO) {
-  const hoy = new Date((hoyISO || new Date().toISOString().slice(0, 10)) + "T00:00:00");
-  const prestamos = db
-    .prepare(
-      `SELECT p.id, p.socio_id, p.fecha_desembolso, p.monto_prestado,
-              s.nombre AS socio
-         FROM prestamos p
-         JOIN socios s ON s.id = p.socio_id
-        WHERE p.estado = 'activo'
-          AND p.monto_prestado > 0
-          AND p.fecha_desembolso IS NOT NULL`,
-    )
-    .all();
-
-  // La regla de mora aplica solo desde MORA_APLICA_DESDE (ej: 2026-08-01)
-  // — vencimientos anteriores existen pero NO generan mora.
-  const moraDesde = new Date(MORA_APLICA_DESDE + "T00:00:00");
-
-  const resultado = [];
-  for (const p of prestamos) {
-    const desembolso = new Date(p.fecha_desembolso + "T00:00:00");
-    if (Number.isNaN(desembolso.getTime())) continue;
-
-    // Genera todos los vencimientos mensuales (mismo día) hasta hoy.
-    const vencimientos = [];
-    const cursor = new Date(desembolso);
-    cursor.setMonth(cursor.getMonth() + 1);
-    while (cursor <= hoy) {
-      vencimientos.push(new Date(cursor));
-      cursor.setMonth(cursor.getMonth() + 1);
-    }
-
-    // Pagos de intereses ordenados por fecha (FIFO).
-    const pagos = db
-      .prepare(
-        `SELECT fecha_abono, intereses_pagados
-           FROM abonos_prestamos
-          WHERE prestamo_id = ? AND intereses_pagados > 0
-          ORDER BY fecha_abono, id`,
-      )
-      .all(p.id);
-
-    let moraPagada = 0;
-    let moraPendiente = 0;
-    let sinPagar = 0;
-    let pagadosATiempo = 0;
-    let pagadosTarde = 0;
-    const detalle = [];
-
-    for (let i = 0; i < vencimientos.length; i++) {
-      const venc = vencimientos[i];
-      const vencISO = venc.toISOString().slice(0, 10);
-      const pago = pagos[i];
-      // La regla solo aplica desde MORA_APLICA_DESDE — vencimientos previos
-      // se procesan (para no perder el FIFO) pero no generan mora.
-      const aplicaMora = venc >= moraDesde;
-
-      if (pago && pago.fecha_abono) {
-        const fechaPago = new Date(pago.fecha_abono + "T00:00:00");
-        const dias = Math.max(0, Math.round((fechaPago - venc) / 86400000));
-        const mora = MORA_HABILITADA && aplicaMora ? dias * MORA_POR_DIA : 0;
-        moraPagada += mora;
-        if (dias > 0) pagadosTarde++;
-        else pagadosATiempo++;
-        detalle.push({
-          vencimiento: vencISO,
-          fecha_pago: pago.fecha_abono,
-          dias_atraso: dias,
-          mora,
-          aplica_regla: aplicaMora,
-          estado: dias > 0 ? "pagado_tarde" : "pagado_a_tiempo",
-        });
-      } else {
-        const dias = Math.max(0, Math.round((hoy - venc) / 86400000));
-        // Si aplica la regla, cobramos desde MAX(vencimiento, MORA_APLICA_DESDE)
-        // hasta hoy. Un vencimiento previo a agosto pero aún sin pagar cobra
-        // mora contando SOLO los días desde el 2026-08-01 hasta hoy.
-        let mora = 0;
-        let diasCobrables = 0;
-        if (MORA_HABILITADA) {
-          if (aplicaMora) {
-            diasCobrables = dias;
-            mora = diasCobrables * MORA_POR_DIA;
-          } else if (hoy >= moraDesde) {
-            diasCobrables = Math.max(0, Math.round((hoy - moraDesde) / 86400000));
-            mora = diasCobrables * MORA_POR_DIA;
-          }
-        }
-        moraPendiente += mora;
-        sinPagar++;
-        detalle.push({
-          vencimiento: vencISO,
-          fecha_pago: null,
-          dias_atraso: dias,
-          dias_cobrables: diasCobrables,
-          mora,
-          aplica_regla: aplicaMora || hoy >= moraDesde,
-          estado: "sin_pagar",
-        });
-      }
-    }
-
-    resultado.push({
-      socio_id: p.socio_id,
-      socio: p.socio,
-      prestamo_id: p.id,
-      fecha_desembolso: p.fecha_desembolso,
-      monto_prestado: p.monto_prestado,
-      total_vencimientos: vencimientos.length,
-      pagados_a_tiempo: pagadosATiempo,
-      pagados_tarde: pagadosTarde,
-      sin_pagar: sinPagar,
-      mora_pagada: moraPagada,
-      mora_pendiente: moraPendiente,
-      mora_total: moraPagada + moraPendiente,
-      detalle,
-    });
-  }
-  return resultado;
+function tieneColumna(tabla, columna) {
+  return query(`PRAGMA table_info(${tabla})`).some((c) => c.name === columna);
 }
 
-// ---------------- Mora por ahorro tardío ----------------
-// Regla:
-//   Cada periodo tiene fecha_corte_ahorro (viene de la hoja "Datos" del
-//   Excel). Si el socio paga después de esa fecha, o si aún no ha pagado
-//   y ya pasó, se cobra $500 por cada día de atraso.
-//
-// Solo se consideran periodos cuya fecha de corte ya llegó, para no cobrar
-// mora por meses futuros.
-function calcularMoraAhorros(db, hoyISO) {
-  const hoy = new Date((hoyISO || new Date().toISOString().slice(0, 10)) + "T00:00:00");
-  // La regla solo aplica desde MORA_APLICA_DESDE — periodos con fecha de
-  // corte anteriores existen y siguen mostrándose (para no pagar / pagado),
-  // pero no generan mora acumulada anterior a esa fecha.
-  const moraDesde = new Date(MORA_APLICA_DESDE + "T00:00:00");
-  const periodos = db
-    .prepare(
-      `SELECT id, nombre, orden, fecha_corte_ahorro
-         FROM periodos
-        WHERE fecha_corte_ahorro IS NOT NULL
-        ORDER BY orden`,
-    )
-    .all()
-    .filter((p) => new Date(p.fecha_corte_ahorro + "T00:00:00") <= hoy);
-
-  const socios = db
-    .prepare(
-      `SELECT id, nombre, cuota_sostenimiento FROM socios
-         WHERE tipo = 'persona' AND estado = 'activo'`,
-    )
-    .all();
-
-  // Un pago por socio+periodo (si hay varios, tomamos el primero por fecha)
-  const pagos = db
-    .prepare(
-      `SELECT socio_id, periodo_id, MIN(fecha_pago) AS primer_pago
-         FROM transacciones
-        WHERE concepto = 'AHORRO' AND periodo_id IS NOT NULL
-        GROUP BY socio_id, periodo_id`,
-    )
-    .all();
-  const idxPagos = new Map();
-  for (const p of pagos) idxPagos.set(`${p.socio_id}:${p.periodo_id}`, p.primer_pago);
-
-  const resultado = [];
-  for (const s of socios) {
-    let moraPagada = 0;
-    let moraPendiente = 0;
-    let sinPagar = 0;
-    let pagadosATiempo = 0;
-    let pagadosTarde = 0;
-    const detalle = [];
-
-    for (const p of periodos) {
-      const corte = new Date(p.fecha_corte_ahorro + "T00:00:00");
-      const aplicaMora = corte >= moraDesde;
-      const pago = idxPagos.get(`${s.id}:${p.id}`);
-      if (pago) {
-        const fechaPago = new Date(pago + "T00:00:00");
-        const dias = Math.max(0, Math.round((fechaPago - corte) / 86400000));
-        const mora = MORA_HABILITADA && aplicaMora ? dias * MORA_POR_DIA : 0;
-        moraPagada += mora;
-        if (dias > 0) pagadosTarde++;
-        else pagadosATiempo++;
-        detalle.push({
-          periodo: p.nombre,
-          fecha_corte: p.fecha_corte_ahorro,
-          fecha_pago: pago,
-          dias_atraso: dias,
-          mora,
-          aplica_regla: aplicaMora,
-          estado: dias > 0 ? "pagado_tarde" : "pagado_a_tiempo",
-        });
-      } else {
-        const dias = Math.max(0, Math.round((hoy - corte) / 86400000));
-        // Vencido pero sin pagar: solo cobramos desde MAX(corte, moraDesde)
-        let diasCobrables = 0;
-        let mora = 0;
-        if (MORA_HABILITADA) {
-          if (aplicaMora) {
-            diasCobrables = dias;
-            mora = diasCobrables * MORA_POR_DIA;
-          } else if (hoy >= moraDesde) {
-            diasCobrables = Math.max(0, Math.round((hoy - moraDesde) / 86400000));
-            mora = diasCobrables * MORA_POR_DIA;
-          }
-        }
-        moraPendiente += mora;
-        sinPagar++;
-        detalle.push({
-          periodo: p.nombre,
-          fecha_corte: p.fecha_corte_ahorro,
-          fecha_pago: null,
-          dias_atraso: dias,
-          dias_cobrables: diasCobrables,
-          mora,
-          aplica_regla: aplicaMora || hoy >= moraDesde,
-          estado: "sin_pagar",
-        });
-      }
-    }
-
-    resultado.push({
-      socio_id: s.id,
-      socio: s.nombre,
-      cuota_sostenimiento: s.cuota_sostenimiento,
-      total_periodos: periodos.length,
-      pagados_a_tiempo: pagadosATiempo,
-      pagados_tarde: pagadosTarde,
-      sin_pagar: sinPagar,
-      mora_pagada: moraPagada,
-      mora_pendiente: moraPendiente,
-      mora_total: moraPagada + moraPendiente,
-      detalle,
-    });
-  }
-  return resultado;
-}
-
-app.get("/api/mora-ahorros", (req, res) => {
-  const rows = calcularMoraAhorros(db, req.query.hoy);
-  const totales = rows.reduce(
-    (a, r) => ({
-      mora_pagada: a.mora_pagada + r.mora_pagada,
-      mora_pendiente: a.mora_pendiente + r.mora_pendiente,
-      mora_total: a.mora_total + r.mora_total,
-      sin_pagar: a.sin_pagar + r.sin_pagar,
-    }),
-    { mora_pagada: 0, mora_pendiente: 0, mora_total: 0, sin_pagar: 0 },
-  );
-  const conDetalle = req.query.detalle === "true";
-  res.json({
-    hoy: req.query.hoy || new Date().toISOString().slice(0, 10),
-    regla: {
-      habilitada: MORA_HABILITADA,
-      mora_por_dia: MORA_POR_DIA,
-      aplica_desde: MORA_APLICA_DESDE,
-      criterio:
-        "$500 por día atrasado desde fecha_corte_ahorro; solo cuenta desde " +
-        MORA_APLICA_DESDE,
-    },
-    totales,
-    socios: rows
-      .filter((r) => r.mora_total > 0 || r.sin_pagar > 0)
-      .sort((a, b) => b.mora_pendiente - a.mora_pendiente)
-      .map((r) => (conDetalle ? r : { ...r, detalle: undefined })),
-  });
-});
-
-app.get("/api/mora-intereses", (req, res) => {
-  const rows = calcularMoraPrestamos(db, req.query.hoy);
-  const totales = rows.reduce(
-    (a, r) => ({
-      mora_pagada: a.mora_pagada + r.mora_pagada,
-      mora_pendiente: a.mora_pendiente + r.mora_pendiente,
-      mora_total: a.mora_total + r.mora_total,
-      sin_pagar: a.sin_pagar + r.sin_pagar,
-    }),
-    { mora_pagada: 0, mora_pendiente: 0, mora_total: 0, sin_pagar: 0 },
-  );
-  // Sin `?detalle=true` no devolvemos el detalle por vencimiento para
-  // mantener el payload liviano en la lista.
-  const conDetalle = req.query.detalle === "true";
-  res.json({
-    hoy: (req.query.hoy || new Date().toISOString().slice(0, 10)),
-    regla: {
-      habilitada: MORA_HABILITADA,
-      mora_por_dia: MORA_POR_DIA,
-      aplica_desde: MORA_APLICA_DESDE,
-      aniversario: "día del mes = día del desembolso",
-      criterio:
-        "$500 por día de atraso desde el vencimiento; solo cuenta desde " +
-        MORA_APLICA_DESDE,
-    },
-    totales,
-    prestamos: rows
-      .sort((a, b) => b.mora_pendiente - a.mora_pendiente)
-      .map((r) => (conDetalle ? r : { ...r, detalle: undefined })),
-  });
-});
-
-// ---------------- Simulador de liquidación (NO persiste nada) ----------------
-// Recalcula la liquidación con parámetros ajustables para proyectar escenarios
-// antes de aprobar un cierre. Todos los cálculos son en memoria — no toca la BD.
-//
-// Body:
-// {
-//   fecha_corte: "YYYY-MM-DD",
-//   mora_ahorros:   { modo: "cobrar"|"porcentaje"|"condonar"|"manual",  valor?: number },
-//   mora_intereses: { modo: "cobrar"|"porcentaje"|"condonar"|"manual",  valor?: number },
-//   prestamos:      { modo: "total"|"capital_vencido"|"no_descontar" },
-//   utilidad:       { modo: "toda"|"reserva"|"porcentaje"|"no_repartir",
-//                     reserva?: number, porcentaje?: number },
-//   reparto:        { modo: "igual"|"proporcional_ahorro"|"proporcional_aportes" }
-// }
-function aplicarModo(valorBase, cfg) {
-  if (!cfg || cfg.modo === "cobrar") return valorBase;
-  if (cfg.modo === "condonar") return 0;
-  if (cfg.modo === "porcentaje")
-    return Math.round(valorBase * (Number(cfg.valor) || 0));
-  if (cfg.modo === "manual") return Math.max(0, Math.round(Number(cfg.valor) || 0));
-  return valorBase;
-}
-
-app.post("/api/liquidacion/simular", (req, res) => {
-  try {
-    const params = req.body ?? {};
-    const fechaCorte = params.fecha_corte || new Date().toISOString().slice(0, 10);
-
-    // 1) Base — mismo cálculo que /api/liquidacion pero con la fecha_corte
-    // en las moras.
-    const base = query(`
+function entradaMotor(hoy) {
+  const conReferidos = tieneColumna("socios", "referido_por");
+  return {
+    hoy: hoy || motor.hoyISO(),
+    mora: CONFIG_MORA,
+    base: query(`
       SELECT id, nombre, cuota_sostenimiento,
              ahorro, actividades, rifa_chance, intereses_pagados, total_aportes,
              deducc_prestamo, deducc_multas
         FROM vw_liquidacion_anual
-    `);
+    `),
+    socios: query(
+      `SELECT id, nombre, cuota_sostenimiento, tipo, estado${conReferidos ? ", referido_por" : ""} FROM socios`,
+    ),
+    periodos: query(`SELECT id, nombre, orden, fecha_corte_ahorro FROM periodos ORDER BY orden`),
+    pagosAhorro: query(
+      `SELECT socio_id, periodo_id, fecha_pago FROM transacciones
+        WHERE concepto = 'AHORRO' AND periodo_id IS NOT NULL`,
+    ),
+    prestamos: query(
+      `SELECT p.id, p.socio_id, s.nombre AS socio, p.fecha_desembolso, p.monto_prestado,
+              p.tasa_interes, p.estado
+         FROM prestamos p JOIN socios s ON s.id = p.socio_id
+        WHERE p.estado = 'activo'`,
+    ),
+    abonos: query(
+      `SELECT id, prestamo_id, fecha_abono, intereses_pagados, capital_pagado FROM abonos_prestamos`,
+    ),
+    boletas: query(
+      `SELECT b.id, b.socio_id, b.actividad_id, a.nombre AS actividad, a.tipo, b.numero,
+              a.valor_boleta, a.fecha_evento, a.estado, b.pagada
+         FROM actividad_boletas b JOIN actividades a ON a.id = b.actividad_id
+        WHERE b.pagada = 0 AND b.socio_id IS NOT NULL`,
+    ).map((b) => ({ ...b, pagada: !!b.pagada })),
+  };
+}
 
-    // 2) Moras calculadas dinámicamente con la fecha de corte.
-    const moraInt = calcularMoraPrestamos(db, fechaCorte);
-    const moraAho = calcularMoraAhorros(db, fechaCorte);
-    const idxMoraInt = new Map();
-    for (const m of moraInt) {
-      idxMoraInt.set(m.socio_id, (idxMoraInt.get(m.socio_id) || 0) + m.mora_pendiente);
-    }
-    const idxMoraAho = new Map();
-    for (const m of moraAho) idxMoraAho.set(m.socio_id, m.mora_pendiente);
+// Cada socio recibe lo que aportó (ahorro + actividades + rifa + intereses
+// pagados) menos sus deudas: saldo de préstamos, multas, mora de ahorro,
+// mora de intereses y boletas de rifa sin pagar.
+app.get("/api/liquidacion", (_req, res) => {
+  res.json(motor.liquidacionConDeducciones(entradaMotor()));
+});
 
-    // 3) Aplicar los modos configurados para cada deducción.
-    const filas = base.map((r) => {
-      const moraAhorroBruta = idxMoraAho.get(r.id) || 0;
-      const moraIntBruta = idxMoraInt.get(r.id) || 0;
-      return {
-        ...r,
-        mora_ahorro_bruta: moraAhorroBruta,
-        mora_intereses_bruta: moraIntBruta,
-        deducc_mora_ahorro: aplicarModo(moraAhorroBruta, params.mora_ahorros),
-        deducc_mora_intereses: aplicarModo(moraIntBruta, params.mora_intereses),
-        deducc_prestamo_aplicada:
-          params.prestamos?.modo === "no_descontar"
-            ? 0
-            : r.deducc_prestamo, // TODO: "capital_vencido" requiere lógica de vencimiento
-      };
-    });
+// Moras y rifas atrasadas por socio, con su detalle.
+app.get("/api/pendientes", (req, res) => {
+  res.json(motor.pendientesPorSocio(entradaMotor(), req.query.fecha_corte));
+});
 
-    // 4) Utilidad total (intereses + multas + rifas + moras cobradas)
-    const totalIntPagados = filas.reduce((a, f) => a + f.intereses_pagados, 0);
-    const totalMultasCobradas = filas.reduce((a, f) => a + f.deducc_multas, 0);
-    const totalRifa = filas.reduce((a, f) => a + f.rifa_chance, 0);
-    const totalMoraAhCobrada = filas.reduce((a, f) => a + f.deducc_mora_ahorro, 0);
-    const totalMoraIntCobrada = filas.reduce((a, f) => a + f.deducc_mora_intereses, 0);
+app.get("/api/mora-ahorros", (req, res) => {
+  const e = entradaMotor(req.query.hoy);
+  const filas = motor.calcularMoraAhorros({
+    periodos: e.periodos,
+    socios: e.socios.filter((s) => s.tipo === "persona" && s.estado === "activo"),
+    pagos: e.pagosAhorro,
+    hoy: e.hoy,
+    mora: e.mora,
+  });
+  res.json(motor.reporteMora(filas, { hoy: e.hoy, mora: e.mora, clave: "socios", detalle: req.query.detalle === "true" }));
+});
 
-    // La utilidad "disponible" para repartir = intereses + moras cobradas +
-    // multas cobradas + rifas (todo lo que fue ingreso extra a la caja).
-    const utilidadTotal =
-      totalIntPagados + totalMoraAhCobrada + totalMoraIntCobrada + totalRifa;
+app.get("/api/mora-intereses", (req, res) => {
+  const e = entradaMotor(req.query.hoy);
+  const filas = motor.calcularMoraPrestamos({ prestamos: e.prestamos, abonos: e.abonos, hoy: e.hoy, mora: e.mora });
+  res.json(motor.reporteMora(filas, { hoy: e.hoy, mora: e.mora, clave: "prestamos", detalle: req.query.detalle === "true" }));
+});
 
-    // 5) Cuánto de esa utilidad se reparte según el modo.
-    const cfgUtil = params.utilidad ?? { modo: "toda" };
-    let utilidadARepartir = utilidadTotal;
-    let reserva = 0;
-    if (cfgUtil.modo === "no_repartir") utilidadARepartir = 0;
-    else if (cfgUtil.modo === "reserva") {
-      reserva = Math.max(0, Math.round(Number(cfgUtil.reserva) || 0));
-      utilidadARepartir = Math.max(0, utilidadTotal - reserva);
-    } else if (cfgUtil.modo === "porcentaje") {
-      utilidadARepartir = Math.round(utilidadTotal * (Number(cfgUtil.porcentaje) || 0));
-      reserva = utilidadTotal - utilidadARepartir;
-    }
-
-    // 6) Reparto de la utilidad a repartir según el modo.
-    const reparto = params.reparto?.modo || "proporcional_ahorro";
-    const totalAhorro = filas.reduce((a, f) => a + f.ahorro, 0);
-    const totalAportes = filas.reduce((a, f) => a + f.total_aportes, 0);
-    const nSocios = filas.length;
-
-    for (const f of filas) {
-      let base = 0;
-      let denom = 0;
-      if (reparto === "igual") {
-        base = 1;
-        denom = nSocios;
-      } else if (reparto === "proporcional_aportes") {
-        base = f.total_aportes;
-        denom = totalAportes;
-      } else {
-        // "proporcional_ahorro" (default)
-        base = f.ahorro;
-        denom = totalAhorro;
-      }
-      const prop = denom > 0 ? base / denom : 0;
-      f.participacion_utilidad = Math.round(utilidadARepartir * prop);
-      f.proporcion = prop;
-
-      // Neto final = aportes + participación utilidad − deducciones
-      f.neto_a_recibir =
-        f.total_aportes +
-        f.participacion_utilidad -
-        f.deducc_prestamo_aplicada -
-        f.deducc_multas -
-        f.deducc_mora_ahorro -
-        f.deducc_mora_intereses;
-    }
-    filas.sort((a, b) => b.neto_a_recibir - a.neto_a_recibir);
-
-    // 7) Totales globales
-    const totales = {
-      total_ahorros: totalAhorro,
-      total_aportes: totalAportes,
-      utilidad_total: utilidadTotal,
-      utilidad_a_repartir: utilidadARepartir,
-      reserva,
-      total_prestamos: filas.reduce((a, f) => a + f.deducc_prestamo_aplicada, 0),
-      total_multas: totalMultasCobradas,
-      total_mora_ahorro_bruta: filas.reduce((a, f) => a + f.mora_ahorro_bruta, 0),
-      total_mora_intereses_bruta: filas.reduce((a, f) => a + f.mora_intereses_bruta, 0),
-      total_mora_ahorro_cobrada: totalMoraAhCobrada,
-      total_mora_intereses_cobrada: totalMoraIntCobrada,
-      total_neto: filas.reduce((a, f) => a + f.neto_a_recibir, 0),
-      socios_negativos: filas.filter((f) => f.neto_a_recibir < 0).length,
-      socios_positivos: filas.filter((f) => f.neto_a_recibir > 0).length,
-    };
-
-    res.json({
-      parametros: {
-        fecha_corte: fechaCorte,
-        mora_ahorros: params.mora_ahorros ?? { modo: "cobrar" },
-        mora_intereses: params.mora_intereses ?? { modo: "cobrar" },
-        prestamos: params.prestamos ?? { modo: "total" },
-        utilidad: cfgUtil,
-        reparto: params.reparto ?? { modo: "proporcional_ahorro" },
-      },
-      totales,
-      socios: filas,
-    });
+// Simulador de liquidación (NO persiste nada). Parámetros en
+// SimuladorParams (natillera-app/src/lib/dashboard/api.ts), incluida la
+// proyección al cierre: { proyeccion: { hasta: "2027-11-30", recuperacion: 1 } }.
+app.post("/api/liquidacion/simular", (req, res) => {
+  try {
+    res.json(motor.simularLiquidacion(entradaMotor(), req.body ?? {}));
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: err.message || String(err) });

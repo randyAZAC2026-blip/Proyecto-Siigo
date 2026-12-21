@@ -1,43 +1,34 @@
 import { useEffect, useState } from "react";
 import { FlaskConical, Info } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Button } from "@/components/ui/button";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { formatCOP, formatCOPCompacto, formatFechaCorta, parseCOP } from "@/lib/natillera/format";
+import { formatCOPCompacto, formatFechaCorta } from "@/lib/natillera/format";
 import { InformeLayout } from "@/components/informes/InformeLayout";
-import {
-  api,
-  type SimuladorParams,
-  type SimuladorResultado,
-  type ModoPrestamos,
-  type ModoUtilidad,
-  type ModoReparto,
-} from "@/lib/dashboard/api";
+import { ControlesSimulador } from "@/components/simulador/ControlesSimulador";
+import { TablaSimulacion } from "@/components/simulador/TablaSimulacion";
+import { CIERRE_CICLO } from "@/components/simulador/ProyeccionCtrl";
+import type { HojaExcel } from "@/lib/informes/excel";
+import { api, type SimuladorParams, type SimuladorResultado } from "@/lib/dashboard/api";
 
 const HOY = new Date().toISOString().slice(0, 10);
-const FIN_MES = (() => {
-  const d = new Date();
-  return new Date(d.getFullYear(), d.getMonth() + 1, 0).toISOString().slice(0, 10);
-})();
+
+const NOMBRE_REPARTO: Record<string, string> = {
+  proporcional_ahorro: "por ahorro",
+  proporcional_intereses: "por intereses pagados",
+  mixto: "mixto ahorro + préstamos",
+  proporcional_aportes: "por aportes",
+  igual: "igual para todos",
+};
 
 export function SimuladorLiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void }) {
   const [params, setParams] = useState<SimuladorParams>({
     fecha_corte: HOY,
-    // La mora no se usa este año: siempre condonada (no descuenta nada).
-    mora_ahorros: { modo: "condonar" },
-    mora_intereses: { modo: "condonar" },
+    // La mora se cobra y las boletas de rifa sin pagar se descuentan.
+    mora_ahorros: { modo: "cobrar" },
+    mora_intereses: { modo: "cobrar" },
+    rifas: { modo: "descontar" },
     prestamos: { modo: "total" },
     utilidad: { modo: "toda" },
     reparto: { modo: "proporcional_ahorro" },
+    proyeccion: { hasta: CIERRE_CICLO, recuperacion: 1 },
   });
   const [data, setData] = useState<SimuladorResultado | null>(null);
   const [loading, setLoading] = useState(false);
@@ -65,32 +56,48 @@ export function SimuladorLiquidacionPage({ onVolver: _onVolver }: { onVolver: ()
   }, [params]);
 
   const t = data?.totales;
+  const proy = params.proyeccion;
   const deducciones = t
-    ? t.total_prestamos + t.total_multas
+    ? t.total_prestamos + t.total_multas + t.total_mora_ahorro_cobrada + t.total_mora_intereses_cobrada + t.total_rifas_descontadas
     : 0;
+  const corte = proy ? proy.hasta : params.fecha_corte;
+  const escenario = [
+    proy ? `proyección al ${formatFechaCorta(proy.hasta)} (recupera ${Math.round((proy.recuperacion ?? 1) * 100)}%)` : "a la fecha",
+    `reparto ${NOMBRE_REPARTO[params.reparto?.modo ?? "proporcional_ahorro"]}`,
+    `mora ${params.mora_ahorros?.modo === "condonar" ? "condonada" : "cobrada"}`,
+    `rifas ${params.rifas?.modo === "no_descontar" ? "sin descontar" : "descontadas"}`,
+  ].join(" · ");
 
   return (
     <InformeLayout
       titulo="Simulador de cierre"
       descripcion="Proyecta escenarios de liquidación sin modificar la base de datos. Ajusta cualquier control y los resultados se recalculan solos."
       Icon={FlaskConical}
-      corte={formatFechaCorta(params.fecha_corte)}
+      corte={formatFechaCorta(corte)}
       horizontal
       cargando={loading}
       error={error}
       listo={!!data}
-      detalleImpresion={`Escenario: utilidad ${params.utilidad?.modo ?? "—"} · reparto ${params.reparto?.modo ?? "—"} · préstamos ${params.prestamos?.modo ?? "—"}`}
+      detalleImpresion={`Escenario: ${escenario}`}
       resumen={
         t
           ? [
-              { label: "Aportes", valor: formatCOPCompacto(t.total_aportes) },
+              {
+                label: "Aportes",
+                valor: formatCOPCompacto(t.total_aportes),
+                detalle: proy ? `${t.cuotas_futuras ?? 0} cuotas por vencer` : undefined,
+              },
               {
                 label: "Utilidad a repartir",
                 valor: formatCOPCompacto(t.utilidad_a_repartir),
                 detalle: t.reserva > 0 ? `reserva ${formatCOPCompacto(t.reserva)}` : undefined,
               },
               { label: "Deducciones", valor: formatCOPCompacto(-deducciones) },
-              { label: "Neto a pagar", valor: formatCOPCompacto(t.total_neto) },
+              {
+                label: proy ? "Neto al cierre" : "Neto a pagar",
+                valor: formatCOPCompacto(t.total_neto),
+                detalle: proy ? `hoy ${formatCOPCompacto(t.total_neto_real ?? 0)}` : undefined,
+              },
               {
                 label: "Quedan debiendo",
                 valor: String(t.socios_negativos),
@@ -100,50 +107,7 @@ export function SimuladorLiquidacionPage({ onVolver: _onVolver }: { onVolver: ()
             ]
           : undefined
       }
-      excel={() => [
-        {
-          nombre: "Proyección por socio",
-          columnas: [
-            { titulo: "Socio", tipo: "texto", ancho: 30 },
-            { titulo: "Aportes", tipo: "moneda" },
-            { titulo: "Utilidad", tipo: "moneda" },
-            { titulo: "Préstamo", tipo: "moneda" },
-            { titulo: "Multas", tipo: "moneda" },
-            { titulo: "Neto a recibir", tipo: "moneda" },
-          ],
-          filas: (data?.socios ?? []).map((x) => [
-            x.nombre,
-            x.total_aportes,
-            x.participacion_utilidad,
-            -x.deducc_prestamo_aplicada,
-            -x.deducc_multas,
-            x.neto_a_recibir,
-          ]),
-          totales: t
-            ? [
-                "TOTAL",
-                t.total_aportes,
-                t.utilidad_a_repartir,
-                -t.total_prestamos,
-                -t.total_multas,
-                t.total_neto,
-              ]
-            : undefined,
-        },
-        {
-          nombre: "Escenario",
-          columnas: [
-            { titulo: "Parámetro", tipo: "texto", ancho: 24 },
-            { titulo: "Valor", tipo: "texto", ancho: 40 },
-          ],
-          filas: [
-            ["Fecha de corte", params.fecha_corte],
-            ["Utilidad", JSON.stringify(params.utilidad)],
-            ["Reparto", JSON.stringify(params.reparto)],
-            ["Préstamos", JSON.stringify(params.prestamos)],
-          ],
-        },
-      ]}
+      excel={() => hojasExcel(data, escenario)}
       avisos={
         <>
           <div
@@ -152,12 +116,13 @@ export function SimuladorLiquidacionPage({ onVolver: _onVolver }: { onVolver: ()
           >
             <Info className="mt-0.5 size-4 shrink-0 text-[var(--color-primary)]" />
             <p className="text-xs text-[var(--color-text)]">
-              <strong>Este simulador no toca la base de datos.</strong> Es solo un análisis de escenarios. Si la
-              junta aprueba uno, el cierre se hace después en un proceso aparte.
+              <strong>Este simulador no toca la base de datos.</strong> Es solo un análisis de escenarios. La
+              proyección supone que cada cuota del mes se paga del 1 al 5 del mes siguiente y que los préstamos
+              mantienen su saldo actual hasta el cierre.
             </p>
           </div>
           {/* Los controles se ven siempre, aunque la simulación aún esté cargando. */}
-          <ControlesPanel params={params} onChange={setParams} />
+          <ControlesSimulador params={params} hoy={HOY} onChange={setParams} />
         </>
       }
     >
@@ -166,254 +131,73 @@ export function SimuladorLiquidacionPage({ onVolver: _onVolver }: { onVolver: ()
   );
 }
 
-function ControlesPanel({
-  params,
-  onChange,
-}: {
-  params: SimuladorParams;
-  onChange: (p: SimuladorParams) => void;
-}) {
-  const upd = (patch: Partial<SimuladorParams>) => onChange({ ...params, ...patch });
-
-  return (
-    <Card className="rounded-[var(--radius-card)] border-[var(--color-border)]" data-print="hide">
-      <CardHeader className="pb-3">
-        <CardTitle className="text-base">Escenario</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <div className="grid gap-4 lg:grid-cols-2">
-          {/* Fecha */}
-          <div className="space-y-1.5">
-            <Label>Fecha de corte</Label>
-            <div className="flex gap-1">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => upd({ fecha_corte: HOY })}
-                className={params.fecha_corte === HOY ? "border-[var(--color-primary)]" : ""}
-              >
-                Hoy
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => upd({ fecha_corte: FIN_MES })}
-                className={params.fecha_corte === FIN_MES ? "border-[var(--color-primary)]" : ""}
-              >
-                Fin de mes
-              </Button>
-              <Input
-                type="date"
-                value={params.fecha_corte ?? HOY}
-                onChange={(e) => upd({ fecha_corte: e.target.value })}
-                className="w-40"
-              />
-            </div>
-          </div>
-
-          {/* Reparto */}
-          <RadioGroup
-            label="Modo de reparto de utilidad"
-            value={params.reparto?.modo}
-            onChange={(m) => upd({ reparto: { modo: m as ModoReparto } })}
-            options={[
-              { key: "proporcional_ahorro", label: "Proporcional al ahorro" },
-              { key: "proporcional_aportes", label: "Proporcional a aportes totales" },
-              { key: "igual", label: "Igual para todos" },
-            ]}
-          />
-
-          {/* Préstamos */}
-          <RadioGroup
-            label="Préstamos vigentes"
-            value={params.prestamos?.modo}
-            onChange={(m) => upd({ prestamos: { modo: m as ModoPrestamos } })}
-            options={[
-              { key: "total", label: "Descontar saldo total" },
-              { key: "no_descontar", label: "No descontar" },
-            ]}
-          />
-
-          {/* Utilidad */}
-          <UtilidadCtrl
-            value={params.utilidad ?? { modo: "toda" }}
-            onChange={(v) => upd({ utilidad: v })}
-          />
-        </div>
-      </CardContent>
-    </Card>
-  );
-}
-
-function UtilidadCtrl({
-  value,
-  onChange,
-}: {
-  value: { modo: ModoUtilidad; reserva?: number; porcentaje?: number };
-  onChange: (v: { modo: ModoUtilidad; reserva?: number; porcentaje?: number }) => void;
-}) {
-  const opts: { key: ModoUtilidad; label: string }[] = [
-    { key: "toda", label: "Repartir toda" },
-    { key: "reserva", label: "Con reserva" },
-    { key: "porcentaje", label: "Repartir %" },
-    { key: "no_repartir", label: "No repartir" },
+function hojasExcel(data: SimuladorResultado | null, escenario: string): HojaExcel[] {
+  const t = data?.totales;
+  const proy = !!data?.parametros.proyeccion;
+  return [
+    {
+      nombre: proy ? "Proyección por socio" : "Liquidación por socio",
+      columnas: [
+        { titulo: "Socio", tipo: "texto", ancho: 30 },
+        { titulo: "Aportes", tipo: "moneda" },
+        { titulo: "Ahorro por vencer", tipo: "moneda" },
+        { titulo: "Intereses por vencer", tipo: "moneda" },
+        { titulo: "Utilidad por ahorro", tipo: "moneda" },
+        { titulo: "Utilidad por préstamo", tipo: "moneda" },
+        { titulo: "Préstamo", tipo: "moneda" },
+        { titulo: "Multas", tipo: "moneda" },
+        { titulo: "Mora ahorro", tipo: "moneda" },
+        { titulo: "Mora intereses", tipo: "moneda" },
+        { titulo: "Rifas sin pagar", tipo: "moneda" },
+        { titulo: "Neto hoy", tipo: "moneda" },
+        { titulo: "Neto a recibir", tipo: "moneda" },
+      ],
+      filas: (data?.socios ?? []).map((x) => [
+        x.nombre,
+        x.total_aportes,
+        x.ahorro_proyectado,
+        x.intereses_proyectados,
+        x.utilidad_por_ahorro,
+        x.utilidad_por_prestamo,
+        -x.deducc_prestamo_aplicada,
+        -x.deducc_multas,
+        -x.deducc_mora_ahorro,
+        -x.deducc_mora_intereses,
+        -x.deducc_rifas,
+        x.neto_real ?? x.neto_a_recibir,
+        x.neto_a_recibir,
+      ]),
+      totales: t
+        ? [
+            "TOTAL",
+            t.total_aportes,
+            t.total_ahorro_proyectado,
+            t.total_intereses_proyectados,
+            (data?.socios ?? []).reduce((a, s) => a + s.utilidad_por_ahorro, 0),
+            (data?.socios ?? []).reduce((a, s) => a + s.utilidad_por_prestamo, 0),
+            -t.total_prestamos,
+            -t.total_multas,
+            -t.total_mora_ahorro_cobrada,
+            -t.total_mora_intereses_cobrada,
+            -t.total_rifas_descontadas,
+            t.total_neto_real ?? t.total_neto,
+            t.total_neto,
+          ]
+        : undefined,
+    },
+    {
+      nombre: "Escenario",
+      columnas: [
+        { titulo: "Parámetro", tipo: "texto", ancho: 24 },
+        { titulo: "Valor", tipo: "texto", ancho: 60 },
+      ],
+      filas: [
+        ["Escenario", escenario],
+        ["Corte / cierre", data?.parametros.fecha_corte ?? ""],
+        ["Utilidad total", String(t?.utilidad_total ?? 0)],
+        ["Utilidad repartida", String(t?.utilidad_repartida ?? 0)],
+        ["Reserva", String(t?.reserva ?? 0)],
+      ],
+    },
   ];
-  return (
-    <div className="space-y-1.5">
-      <Label>Utilidad</Label>
-      <div className="flex flex-wrap gap-1 items-center">
-        {opts.map((o) => (
-          <button
-            key={o.key}
-            onClick={() => onChange({ ...value, modo: o.key })}
-            className={`rounded-md border px-2 py-1 text-xs transition-colors ${
-              value.modo === o.key
-                ? "border-[var(--color-primary)] bg-[var(--color-primary)]/10 text-[var(--color-primary)]"
-                : "border-[var(--color-border)] text-[var(--color-muted)] hover:border-[var(--color-primary)]/50"
-            }`}
-          >
-            {o.label}
-          </button>
-        ))}
-        {value.modo === "reserva" && (
-          <Input
-            inputMode="numeric"
-            value={value.reserva ? String(value.reserva) : ""}
-            onChange={(e) =>
-              onChange({ modo: "reserva", reserva: parseCOP(e.target.value) })
-            }
-            placeholder="Reserva $"
-            className="w-32 h-7"
-          />
-        )}
-        {value.modo === "porcentaje" && (
-          <Input
-            type="number"
-            min={0}
-            max={1}
-            step={0.05}
-            value={value.porcentaje ?? 0.5}
-            onChange={(e) =>
-              onChange({ modo: "porcentaje", porcentaje: Number(e.target.value) })
-            }
-            className="w-20 h-7"
-          />
-        )}
-      </div>
-    </div>
-  );
-}
-
-function RadioGroup<T extends string>({
-  label,
-  value,
-  onChange,
-  options,
-}: {
-  label: string;
-  value: T | undefined;
-  onChange: (v: T) => void;
-  options: { key: T; label: string }[];
-}) {
-  return (
-    <div className="space-y-1.5">
-      <Label>{label}</Label>
-      <div className="flex flex-wrap gap-1">
-        {options.map((o) => (
-          <button
-            key={o.key}
-            onClick={() => onChange(o.key)}
-            className={`rounded-md border px-2 py-1 text-xs transition-colors ${
-              value === o.key
-                ? "border-[var(--color-primary)] bg-[var(--color-primary)]/10 text-[var(--color-primary)]"
-                : "border-[var(--color-border)] text-[var(--color-muted)] hover:border-[var(--color-primary)]/50"
-            }`}
-          >
-            {o.label}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function TablaSimulacion({ data }: { data: SimuladorResultado }) {
-  return (
-    <Card className="rounded-[var(--radius-card)] border-[var(--color-border)]">
-      <CardHeader className="pb-2">
-        <CardTitle className="text-base">Proyección por socio</CardTitle>
-        <CardDescription>
-          Ordenados por neto a recibir. Rojo = quedaría con deuda pendiente al cierre.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Socio</TableHead>
-              <TableHead className="text-right">Aportes</TableHead>
-              <TableHead className="text-right">Utilidad</TableHead>
-              <TableHead className="text-right">Préstamo</TableHead>
-              <TableHead className="text-right">Multas</TableHead>
-              <TableHead className="text-right">Neto</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {data.socios.map((s) => (
-              <TableRow key={s.id}>
-                <TableCell className="font-medium text-xs">{s.nombre}</TableCell>
-                <TableCell className="text-right tabular-nums text-xs">
-                  {formatCOP(s.total_aportes)}
-                </TableCell>
-                <TableCell className="text-right tabular-nums text-xs text-[var(--color-success)]">
-                  +{formatCOP(s.participacion_utilidad)}
-                </TableCell>
-                <TableCell className="text-right tabular-nums text-xs text-[var(--color-warning)]">
-                  {s.deducc_prestamo_aplicada > 0
-                    ? "-" + formatCOP(s.deducc_prestamo_aplicada)
-                    : "—"}
-                </TableCell>
-                <TableCell className="text-right tabular-nums text-xs text-[var(--color-warning)]">
-                  {s.deducc_multas > 0 ? "-" + formatCOP(s.deducc_multas) : "—"}
-                </TableCell>
-                <TableCell
-                  className={`text-right tabular-nums font-semibold ${
-                    s.neto_a_recibir < 0
-                      ? "text-[var(--color-destructive)]"
-                      : "text-[var(--color-success)]"
-                  }`}
-                >
-                  {formatCOP(s.neto_a_recibir)}
-                </TableCell>
-              </TableRow>
-            ))}
-            <TableRow data-total className="bg-[var(--color-background)] hover:bg-[var(--color-background)]">
-              <TableCell className="font-semibold">Total</TableCell>
-              <TableCell className="text-right tabular-nums font-semibold text-xs">
-                {formatCOP(data.totales.total_aportes)}
-              </TableCell>
-              <TableCell className="text-right tabular-nums font-semibold text-xs text-[var(--color-success)]">
-                +{formatCOP(data.totales.utilidad_a_repartir)}
-              </TableCell>
-              <TableCell className="text-right tabular-nums font-semibold text-xs text-[var(--color-warning)]">
-                -{formatCOP(data.totales.total_prestamos)}
-              </TableCell>
-              <TableCell className="text-right tabular-nums font-semibold text-xs text-[var(--color-warning)]">
-                -{formatCOP(data.totales.total_multas)}
-              </TableCell>
-              <TableCell
-                className={`text-right tabular-nums font-semibold ${
-                  data.totales.total_neto < 0
-                    ? "text-[var(--color-destructive)]"
-                    : "text-[var(--color-success)]"
-                }`}
-              >
-                {formatCOP(data.totales.total_neto)}
-              </TableCell>
-            </TableRow>
-          </TableBody>
-        </Table>
-      </CardContent>
-    </Card>
-  );
 }

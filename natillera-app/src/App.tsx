@@ -11,6 +11,7 @@ import { ControlPagosPage } from "@/pages/ControlPagosPage";
 import { LiquidacionPage } from "@/pages/LiquidacionPage";
 import { PrestamosPage } from "@/pages/PrestamosPage";
 import { SimuladorLiquidacionPage } from "@/pages/SimuladorLiquidacionPage";
+import { PendientesPage } from "@/pages/PendientesPage";
 import { BancoPage } from "@/pages/BancoPage";
 import { ActividadesPage } from "@/pages/ActividadesPage";
 import { EstadoCuentaPage } from "@/pages/EstadoCuentaPage";
@@ -69,7 +70,7 @@ function ConSesion() {
 }
 
 /** Secciones con tablas anchas: usan todo el ancho de la pantalla. */
-const ANCHO_COMPLETO = new Set<Vista>(["control", "socios", "estado", "banco", "prestamos", "referidos", "liquidacion"]);
+const ANCHO_COMPLETO = new Set<Vista>(["control", "socios", "estado", "banco", "prestamos", "referidos", "liquidacion", "pendientes", "simulador"]);
 
 function Estructura({ perfil, onSalir }: { perfil: Perfil | null; onSalir?: () => void }) {
   const esSocio = perfil?.rol === "socio";
@@ -222,6 +223,7 @@ function Estructura({ perfil, onSalir }: { perfil: Perfil | null; onSalir?: () =
                 {vista === "referidos" && <ReferidosPage onVolver={volverPanel} />}
                 {vista === "liquidacion" && <LiquidacionPage onVolver={volverPanel} />}
                 {vista === "simulador" && <SimuladorLiquidacionPage onVolver={volverPanel} />}
+                {vista === "pendientes" && <PendientesPage />}
                 {vista === "banco" && <BancoPage onVolver={volverPanel} />}
                 {vista === "rifa-polla" && <ActividadesPage key="rifa-polla" rubro="rifa_polla" onVolver={volverPanel} />}
                 {vista === "actividades" && <ActividadesPage key="actividades" rubro="actividades" onVolver={volverPanel} />}

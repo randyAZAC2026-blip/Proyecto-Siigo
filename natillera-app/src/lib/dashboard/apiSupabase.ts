@@ -59,6 +59,7 @@ import type {
   DesglosePago,
   SimuladorParams,
   SimuladorResultado,
+  PendientesReporte,
   TotalesGenerales,
   ActividadResumen,
   ActividadPatch,
@@ -71,6 +72,7 @@ import type {
 } from "./api";
 import { CONCEPTOS_VALIDACION, type ConceptoValidacion } from "./api";
 import { periodoPorCorte } from "./periodos";
+import * as motor from "@/lib/natillera/motorLiquidacion.js";
 import type { MovimientoBanco } from "@/lib/natillera/duplicadosBanco";
 
 async function q<T>(builder: PromiseLike<{ data: T | null; error: { message: string } | null }>): Promise<T> {
@@ -843,9 +845,8 @@ async function matrizPrestamos(): Promise<MatrizPrestamos> {
 }
 
 async function liquidacion(): Promise<Liquidacion[]> {
-  return q<Liquidacion[]>(
-    supabase.from("vw_liquidacion_anual").select("*").order("nombre"),
-  );
+  const entrada = await entradaMotor();
+  return motor.liquidacionConDeducciones(entrada);
 }
 
 async function socioById(id: number): Promise<HistorialSocio> {
@@ -889,38 +890,133 @@ async function socioById(id: number): Promise<HistorialSocio> {
   };
 }
 
-// -------------------- mora (desactivada por defecto) --------------------
-// Con MORA_HABILITADA=false en el backend Express respondemos vacío. En
-// Supabase no hay backend, así que aplicamos la misma regla en cliente.
+// -------------------- mora, rifas y liquidación (motorLiquidacion.js) --------------------
+// En Supabase no hay backend: se traen los datos y el cálculo lo hace el
+// mismo motor que usa el backend Express. La mora se cobra salvo que
+// VITE_NAT_MORA_HABILITADA=false.
 
-const MORA_HABILITADA = false;
+const CONFIG_MORA: motor.ConfigMora = {
+  habilitada: (import.meta.env.VITE_NAT_MORA_HABILITADA as string | undefined) !== "false",
+};
 
-async function moraIntereses(_detalle = false): Promise<MoraReporte> {
+type FilaBoletaDb = {
+  id: number;
+  socio_id: number | null;
+  actividad_id: number;
+  numero: string;
+  pagada: boolean;
+  actividades: { nombre: string; tipo: string; valor_boleta: number; fecha_evento: string | null; estado: string } | null;
+};
+
+async function entradaMotor(): Promise<motor.EntradaMotor> {
+  requireSupabaseEnv();
+  const [base, socs, pers, pagos, prest, abonos, boletas] = await Promise.all([
+    q<motor.FilaBaseLiquidacion[]>(supabase.from("vw_liquidacion_anual").select("*")),
+    todasLasFilas<motor.EntradaSocio>((d, h) =>
+      supabase.from("socios").select("id, nombre, cuota_sostenimiento, tipo, estado, referido_por").order("id").range(d, h),
+    ),
+    q<motor.EntradaPeriodo[]>(supabase.from("periodos").select("id, nombre, orden, fecha_corte_ahorro").order("orden")),
+    todasLasFilas<motor.EntradaPagoAhorro>((d, h) =>
+      supabase
+        .from("transacciones")
+        .select("socio_id, periodo_id, fecha_pago")
+        .eq("concepto", "AHORRO")
+        .not("periodo_id", "is", null)
+        .order("id")
+        .range(d, h),
+    ),
+    todasLasFilas<{ id: number; socio_id: number; fecha_desembolso: string | null; monto_prestado: number; tasa_interes: number; estado: string; socios: { nombre: string } | null }>(
+      (d, h) =>
+        supabase
+          .from("prestamos")
+          .select("id, socio_id, fecha_desembolso, monto_prestado, tasa_interes, estado, socios(nombre)")
+          .eq("estado", "activo")
+          .order("id")
+          .range(d, h),
+    ),
+    todasLasFilas<motor.EntradaAbono>((d, h) =>
+      supabase
+        .from("abonos_prestamos")
+        .select("id, prestamo_id, fecha_abono, intereses_pagados, capital_pagado")
+        .order("id")
+        .range(d, h),
+    ),
+    todasLasFilas<FilaBoletaDb>((d, h) =>
+      supabase
+        .from("actividad_boletas")
+        .select("id, socio_id, actividad_id, numero, pagada, actividades(nombre, tipo, valor_boleta, fecha_evento, estado)")
+        .eq("pagada", false)
+        .not("socio_id", "is", null)
+        .order("id")
+        .range(d, h),
+    ),
+  ]);
   return {
-    hoy: new Date().toISOString().slice(0, 10),
-    regla: {
-      habilitada: MORA_HABILITADA,
-      mora_por_dia: 500,
-      aniversario: "mensual",
-      aplica_desde: "2026-08-01",
-    },
-    totales: { mora_pagada: 0, mora_pendiente: 0, mora_total: 0, sin_pagar: 0 },
-    prestamos: [],
+    hoy: motor.hoyISO(),
+    mora: CONFIG_MORA,
+    base: base.map((r) => ({
+      ...r,
+      cuota_sostenimiento: Number(r.cuota_sostenimiento ?? 0),
+      ahorro: Number(r.ahorro ?? 0),
+      actividades: Number(r.actividades ?? 0),
+      rifa_chance: Number(r.rifa_chance ?? 0),
+      intereses_pagados: Number(r.intereses_pagados ?? 0),
+      total_aportes: Number(r.total_aportes ?? 0),
+      deducc_prestamo: Number(r.deducc_prestamo ?? 0),
+      deducc_multas: Number(r.deducc_multas ?? 0),
+    })),
+    socios: socs,
+    periodos: pers,
+    pagosAhorro: pagos,
+    prestamos: prest.map((p) => ({
+      id: p.id,
+      socio_id: p.socio_id,
+      socio: p.socios?.nombre ?? "",
+      fecha_desembolso: p.fecha_desembolso,
+      monto_prestado: Number(p.monto_prestado),
+      tasa_interes: Number(p.tasa_interes),
+      estado: p.estado,
+    })),
+    abonos: abonos.map((a) => ({
+      ...a,
+      intereses_pagados: Number(a.intereses_pagados ?? 0),
+      capital_pagado: Number(a.capital_pagado ?? 0),
+    })),
+    boletas: boletas.map((b) => ({
+      id: b.id,
+      socio_id: b.socio_id,
+      actividad_id: b.actividad_id,
+      actividad: b.actividades?.nombre ?? "",
+      tipo: b.actividades?.tipo ?? "rifa",
+      numero: b.numero,
+      valor_boleta: Number(b.actividades?.valor_boleta ?? 0),
+      fecha_evento: b.actividades?.fecha_evento ?? null,
+      estado: b.actividades?.estado ?? "activa",
+      pagada: !!b.pagada,
+    })),
   };
 }
 
-async function moraAhorros(_detalle = false): Promise<MoraAhorroReporte> {
-  return {
-    hoy: new Date().toISOString().slice(0, 10),
-    regla: {
-      habilitada: MORA_HABILITADA,
-      mora_por_dia: 500,
-      criterio: "fecha_corte_ahorro",
-      aplica_desde: "2026-08-01",
-    },
-    totales: { mora_pagada: 0, mora_pendiente: 0, mora_total: 0, sin_pagar: 0 },
-    socios: [],
-  };
+async function moraIntereses(detalle = false): Promise<MoraReporte> {
+  const e = await entradaMotor();
+  const filas = motor.calcularMoraPrestamos({ prestamos: e.prestamos, abonos: e.abonos, hoy: e.hoy, mora: e.mora });
+  return motor.reporteMora(filas, { hoy: e.hoy, mora: e.mora, clave: "prestamos", detalle });
+}
+
+async function moraAhorros(detalle = false): Promise<MoraAhorroReporte> {
+  const e = await entradaMotor();
+  const filas = motor.calcularMoraAhorros({
+    periodos: e.periodos,
+    socios: e.socios.filter((s) => (s.tipo ?? "persona") === "persona" && (s.estado ?? "activo") === "activo"),
+    pagos: e.pagosAhorro,
+    hoy: e.hoy,
+    mora: e.mora,
+  });
+  return motor.reporteMora(filas, { hoy: e.hoy, mora: e.mora, clave: "socios", detalle });
+}
+
+async function pendientes(fechaCorte?: string): Promise<PendientesReporte> {
+  return motor.pendientesPorSocio(await entradaMotor(), fechaCorte);
 }
 
 // -------------------- morosos --------------------
@@ -1791,123 +1887,7 @@ async function buscarTransacciones(params: {
 // -------------------- simulador --------------------
 
 async function simularLiquidacion(params: SimuladorParams): Promise<SimuladorResultado> {
-  const base = await q<any[]>(supabase.from("vw_liquidacion_anual").select("*"));
-
-  const aplicarModo = (bruto: number, cfg?: { modo: string; valor?: number }) => {
-    const modo = cfg?.modo ?? "cobrar";
-    if (modo === "condonar") return 0;
-    if (modo === "manual") return Math.max(0, Math.round(Number(cfg?.valor) || 0));
-    if (modo === "porcentaje") return Math.round(bruto * (Number(cfg?.valor) || 0));
-    return bruto;
-  };
-
-  // Con MORA_HABILITADA=false la mora es siempre 0 (regla desactivada).
-  const filas = base.map((r: any) => {
-    const moraAhorroBruta = 0;
-    const moraIntBruta = 0;
-    return {
-      id: r.id,
-      nombre: r.nombre,
-      ahorro: r.ahorro ?? 0,
-      actividades: r.actividades ?? 0,
-      rifa_chance: r.rifa_chance ?? 0,
-      intereses_pagados: r.intereses_pagados ?? 0,
-      total_aportes: r.total_aportes ?? 0,
-      deducc_multas: r.deducc_multas ?? 0,
-      deducc_prestamo: r.deducc_prestamo ?? 0,
-      mora_ahorro_bruta: moraAhorroBruta,
-      mora_intereses_bruta: moraIntBruta,
-      deducc_mora_ahorro: aplicarModo(moraAhorroBruta, params.mora_ahorros),
-      deducc_mora_intereses: aplicarModo(moraIntBruta, params.mora_intereses),
-      deducc_prestamo_aplicada:
-        params.prestamos?.modo === "no_descontar" ? 0 : r.deducc_prestamo ?? 0,
-      participacion_utilidad: 0,
-      proporcion: 0,
-      neto_a_recibir: 0,
-    };
-  });
-
-  const totalIntPagados = filas.reduce((a, f) => a + f.intereses_pagados, 0);
-  const totalMultasCobradas = filas.reduce((a, f) => a + f.deducc_multas, 0);
-  const totalRifa = filas.reduce((a, f) => a + f.rifa_chance, 0);
-  const totalMoraAhCobrada = filas.reduce((a, f) => a + f.deducc_mora_ahorro, 0);
-  const totalMoraIntCobrada = filas.reduce((a, f) => a + f.deducc_mora_intereses, 0);
-
-  const utilidadTotal =
-    totalIntPagados + totalMoraAhCobrada + totalMoraIntCobrada + totalRifa;
-
-  const cfgUtil = params.utilidad ?? { modo: "toda" as const };
-  let utilidadARepartir = utilidadTotal;
-  let reserva = 0;
-  if (cfgUtil.modo === "no_repartir") utilidadARepartir = 0;
-  else if (cfgUtil.modo === "reserva") {
-    reserva = Math.max(0, Math.round(Number(cfgUtil.reserva) || 0));
-    utilidadARepartir = Math.max(0, utilidadTotal - reserva);
-  } else if (cfgUtil.modo === "porcentaje") {
-    utilidadARepartir = Math.round(utilidadTotal * (Number(cfgUtil.porcentaje) || 0));
-    reserva = utilidadTotal - utilidadARepartir;
-  }
-
-  const reparto = params.reparto?.modo || "proporcional_ahorro";
-  const totalAhorro = filas.reduce((a, f) => a + f.ahorro, 0);
-  const totalAportes = filas.reduce((a, f) => a + f.total_aportes, 0);
-  const nSocios = filas.length;
-
-  for (const f of filas) {
-    let base = 0;
-    let denom = 0;
-    if (reparto === "igual") {
-      base = 1;
-      denom = nSocios;
-    } else if (reparto === "proporcional_aportes") {
-      base = f.total_aportes;
-      denom = totalAportes;
-    } else {
-      base = f.ahorro;
-      denom = totalAhorro;
-    }
-    const prop = denom > 0 ? base / denom : 0;
-    f.participacion_utilidad = Math.round(utilidadARepartir * prop);
-    f.proporcion = prop;
-    f.neto_a_recibir =
-      f.total_aportes +
-      f.participacion_utilidad -
-      f.deducc_prestamo_aplicada -
-      f.deducc_multas -
-      f.deducc_mora_ahorro -
-      f.deducc_mora_intereses;
-  }
-  filas.sort((a, b) => b.neto_a_recibir - a.neto_a_recibir);
-
-  const fechaCorte = params.fecha_corte || new Date().toISOString().slice(0, 10);
-
-  return {
-    parametros: {
-      fecha_corte: fechaCorte,
-      mora_ahorros: params.mora_ahorros ?? { modo: "cobrar" },
-      mora_intereses: params.mora_intereses ?? { modo: "cobrar" },
-      prestamos: params.prestamos ?? { modo: "total" },
-      utilidad: cfgUtil,
-      reparto: params.reparto ?? { modo: "proporcional_ahorro" },
-    },
-    totales: {
-      total_ahorros: totalAhorro,
-      total_aportes: totalAportes,
-      utilidad_total: utilidadTotal,
-      utilidad_a_repartir: utilidadARepartir,
-      reserva,
-      total_prestamos: filas.reduce((a, f) => a + f.deducc_prestamo_aplicada, 0),
-      total_multas: totalMultasCobradas,
-      total_mora_ahorro_bruta: filas.reduce((a, f) => a + f.mora_ahorro_bruta, 0),
-      total_mora_intereses_bruta: filas.reduce((a, f) => a + f.mora_intereses_bruta, 0),
-      total_mora_ahorro_cobrada: totalMoraAhCobrada,
-      total_mora_intereses_cobrada: totalMoraIntCobrada,
-      total_neto: filas.reduce((a, f) => a + f.neto_a_recibir, 0),
-      socios_negativos: filas.filter((f) => f.neto_a_recibir < 0).length,
-      socios_positivos: filas.filter((f) => f.neto_a_recibir > 0).length,
-    },
-    socios: filas,
-  };
+  return motor.simularLiquidacion(await entradaMotor(), params);
 }
 
 // -------------------- totales sin nombres (RPC de supabase-acceso.sql) --------------------
@@ -2142,6 +2122,7 @@ export const apiSupabase = {
   moraIntereses,
   moraAhorros,
   liquidacion,
+  pendientes,
   bancos,
   ahorrosPorPeriodo,
   deudores,

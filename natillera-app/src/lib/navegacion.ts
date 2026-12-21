@@ -1,4 +1,5 @@
 import {
+  AlertTriangle,
   Calculator,
   CheckCircle2,
   LayoutGrid,
@@ -23,6 +24,7 @@ export type Vista =
   | "estado"
   | "control"
   | "mora-ahorros"
+  | "pendientes"
   | "prestamos"
   | "referidos"
   | "mora-intereses"
@@ -75,6 +77,7 @@ export const GRUPOS_ADMIN: Grupo[] = [
       { key: "informes", label: "Todos los informes", corto: "Informes", Icon: LayoutGrid },
       { key: "socios", label: "Socios y aportes", Icon: Users },
       { key: "estado", label: "Estado de cuenta", Icon: FileText },
+      { key: "pendientes", label: "Moras y rifas atrasadas", corto: "Pendientes", Icon: AlertTriangle },
       { key: "liquidacion", label: "Liquidación", Icon: Wallet },
       { key: "simulador", label: "Simulador de cierre", Icon: Calculator },
     ],

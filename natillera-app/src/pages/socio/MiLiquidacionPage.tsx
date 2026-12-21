@@ -64,6 +64,8 @@ export function MiLiquidacionPage({ socioId }: { socioId: number }) {
               </div>
               <Linea label="Saldo de préstamos" valor={l.deducc_prestamo} signo="-" />
               <Linea label="Multas pendientes" valor={l.deducc_multas} signo="-" />
+              <Linea label="Mora ($500 por día)" valor={(l.deducc_mora_ahorro ?? 0) + (l.deducc_mora_intereses ?? 0)} signo="-" />
+              <Linea label="Boletas de rifa sin pagar" valor={l.deducc_rifas ?? 0} signo="-" />
             </div>
             <div className="mt-3 flex items-center justify-between rounded-md border border-[var(--color-primary)]/20 bg-[var(--color-primary)]/5 px-3 py-2">
               <span className="text-sm font-semibold">Neto a recibir</span>

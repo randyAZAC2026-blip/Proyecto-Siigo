@@ -1,5 +1,37 @@
 # Actualizaciones — Natillera App
 
+## Diciembre 2026 · Proyección al cierre, moras y rifas atrasadas, utilidades por préstamo
+
+> Reemplaza la sección 1 de abajo: **la mora ahora se cobra por defecto.**
+
+**Motor único de cálculo:** `natillera-app/src/lib/natillera/motorLiquidacion.js`.
+Lo usan el modo Supabase y el backend Express, así que las cifras salen
+iguales en ambos.
+
+1. **Mora cobrada** ($500 por día, desde el 1-ago-2026).
+   - Ahorro: el mes M se paga del **1 al 5 del mes M+1** (diciembre → 1 al 5 de enero).
+   - Intereses: cada préstamo vence el mismo día del mes de su desembolso.
+   - Para apagarla: `VITE_NAT_MORA_HABILITADA=false` (Supabase) o `MORA_HABILITADA=false` (backend).
+2. **Informe nuevo "Moras y rifas atrasadas"** (menú Informes): por cada socio muestra las
+   cuotas de ahorro e intereses vencidos, la mora y las boletas de rifa sin pagar. Tiene un detalle
+   desplegable, exportación a Excel y un mensaje de cobro por WhatsApp.
+3. **Las boletas de rifa sin pagar se descuentan** en la liquidación: Liquidación, Mi liquidación y el
+   simulador. Solo cuentan las boletas cuyo evento ya pasó.
+   - Las boletas de un referido se cargan al socio que lo refirió.
+4. **Simulador → Proyección al cierre** (por defecto, 30-nov-2027):
+   - suma las cuotas que faltan y los intereses que van a vencer, con el saldo actual de cada préstamo;
+   - aplica el % de lo atrasado que se espera recuperar;
+   - lo que no se recupera sigue sumando mora;
+   - muestra el neto de hoy, el neto al cierre y la diferencia.
+5. **Reparto de utilidad según lo que presta cada uno:** dos modos nuevos, "Por intereses pagados" y
+   "Mixto ahorro + préstamos" (con % ajustable). La suma repartida cuadra al peso.
+
+**Paso en Supabase (una vez):** correr `scripts/natillera-migracion/supabase-boletas-socio.sql`.
+Así cada socio puede leer las rifas y su "Mi liquidación" descuenta las boletas igual que la del
+administrador.
+
+---
+
 Resumen de los cambios aplicados en la rama
 `claude/natillera-monthly-payments-f1kdo8`.
 
