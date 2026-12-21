@@ -72,9 +72,6 @@ function ConSesion() {
   return <Estructura perfil={perfil} onSalir={salir} />;
 }
 
-/** Secciones con tablas anchas: usan todo el ancho de la pantalla. */
-const ANCHO_COMPLETO = new Set<Vista>(["control", "socios", "estado", "banco", "prestamos", "referidos", "liquidacion", "liquidacion-prestamos"]);
-
 function Estructura({ perfil, onSalir }: { perfil: Perfil | null; onSalir?: () => void }) {
   const esSocio = perfil?.rol === "socio";
   const grupos = esSocio ? GRUPOS_SOCIO : GRUPOS_ADMIN;
@@ -201,7 +198,7 @@ function Estructura({ perfil, onSalir }: { perfil: Perfil | null; onSalir?: () =
           </div>
         </div>
         <main
-          className={`mx-auto w-full ${!esSocio && ANCHO_COMPLETO.has(vista) ? "max-w-none" : "max-w-[1240px]"} flex-1 px-4 sm:px-6 lg:px-8 py-6 sm:py-8 pb-24 lg:pb-10`}
+          className={`mx-auto w-full ${esSocio ? "max-w-[1240px]" : "max-w-none"} flex-1 px-4 sm:px-6 lg:px-8 py-6 sm:py-8 pb-24 lg:pb-10`}
         >
           <ErrorBoundary>
             {/* Vistas del socio */}
