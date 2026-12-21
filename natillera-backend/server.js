@@ -257,13 +257,13 @@ app.get("/api/liquidacion", (_req, res) => {
 //   Cada préstamo tiene un aniversario mensual = mismo día del mes que su
 //   fecha_desembolso. Ej: préstamo 17-ago genera vencimientos el 17-sep,
 //   17-oct, 17-nov… Si el interés se paga después del vencimiento, se
-//   cobra $500 por cada día de atraso. Si aún no se ha pagado, la mora
+//   cobra $1.000 por cada día de atraso. Si aún no se ha pagado, la mora
 //   crece día a día hasta el momento del cálculo.
 //
 // Se hace matching FIFO: el pago #1 de intereses cubre el vencimiento #1,
 // el pago #2 cubre el vencimiento #2, y así sucesivamente. La fecha del
 // pago vs la fecha del vencimiento determina la mora de esa cuota.
-const MORA_POR_DIA = 500;
+const MORA_POR_DIA = 1000;
 // Fecha desde la cual empieza a aplicar la regla de mora. Nada anterior
 // a esta fecha genera mora, aunque el vencimiento sea previo.
 const MORA_APLICA_DESDE = process.env.MORA_DESDE || "2026-08-01";
@@ -397,7 +397,7 @@ function calcularMoraPrestamos(db, hoyISO) {
 // Regla:
 //   Cada periodo tiene fecha_corte_ahorro (viene de la hoja "Datos" del
 //   Excel). Si el socio paga después de esa fecha, o si aún no ha pagado
-//   y ya pasó, se cobra $500 por cada día de atraso.
+//   y ya pasó, se cobra $1.000 por cada día de atraso.
 //
 // Solo se consideran periodos cuya fecha de corte ya llegó, para no cobrar
 // mora por meses futuros.
@@ -530,7 +530,7 @@ app.get("/api/mora-ahorros", (req, res) => {
       mora_por_dia: MORA_POR_DIA,
       aplica_desde: MORA_APLICA_DESDE,
       criterio:
-        "$500 por día atrasado desde fecha_corte_ahorro; solo cuenta desde " +
+        "$1.000 por día atrasado desde fecha_corte_ahorro; solo cuenta desde " +
         MORA_APLICA_DESDE,
     },
     totales,
@@ -563,7 +563,7 @@ app.get("/api/mora-intereses", (req, res) => {
       aplica_desde: MORA_APLICA_DESDE,
       aniversario: "día del mes = día del desembolso",
       criterio:
-        "$500 por día de atraso desde el vencimiento; solo cuenta desde " +
+        "$1.000 por día de atraso desde el vencimiento; solo cuenta desde " +
         MORA_APLICA_DESDE,
     },
     totales,

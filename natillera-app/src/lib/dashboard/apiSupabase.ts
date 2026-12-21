@@ -1422,7 +1422,7 @@ async function moraIntereses(_detalle = false): Promise<MoraReporte> {
     hoy: new Date().toISOString().slice(0, 10),
     regla: {
       habilitada: MORA_HABILITADA,
-      mora_por_dia: 500,
+      mora_por_dia: 1000,
       aniversario: "mensual",
       aplica_desde: "2026-08-01",
     },
@@ -1436,7 +1436,7 @@ async function moraAhorros(_detalle = false): Promise<MoraAhorroReporte> {
     hoy: new Date().toISOString().slice(0, 10),
     regla: {
       habilitada: MORA_HABILITADA,
-      mora_por_dia: 500,
+      mora_por_dia: 1000,
       criterio: "fecha_corte_ahorro",
       aplica_desde: "2026-08-01",
     },
