@@ -36,7 +36,7 @@ export function LiquidacionCard({ filas, onQuitar }: { filas: Liquidacion[]; onQ
       <CardHeader>
         <CardTitle className="text-base">Detalle por socio</CardTitle>
         <CardDescription>
-          Aportes (+) menos deducciones (−). Neto en rojo: el socio queda debiendo a la natillera. Mora: $1.000 por día de atraso en ahorro o intereses. Rifas: boletas sin pagar. * El préstamo incluye lo que deben los referidos que el socio recomendó.
+          Aportes (+) menos deducciones (−). Neto en rojo: el socio queda debiendo a la natillera. Rifas: boletas sin pagar. Mora: solo si está activa (desde 2027). * El préstamo incluye lo que deben los referidos que el socio recomendó.
         </CardDescription>
       </CardHeader>
       <CardContent>

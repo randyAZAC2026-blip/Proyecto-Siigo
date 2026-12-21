@@ -8,6 +8,8 @@
 //
 // Reglas de negocio:
 //   - Mora: $1.000 por día de atraso, solo desde MORA_DESDE (2026-08-01).
+//     APAGADA por defecto: en el cierre 2025-26 no se cobra; la mora de
+//     $1.000/día es regla del ciclo 2027. Se activa con mora.habilitada=true.
 //     · Ahorro: el mes M se paga del 1 al 5 del mes M+1 (fecha_corte_ahorro).
 //     · Intereses: cada préstamo vence el mismo día del mes de su desembolso.
 //   - Boletas de rifa/actividad asignadas a un socio y sin pagar, cuyo evento
@@ -42,7 +44,7 @@ function num(v) {
 
 function configMora(cfg) {
   return {
-    habilitada: cfg?.habilitada !== false,
+    habilitada: cfg?.habilitada === true,
     desde: cfg?.desde || MORA_DESDE,
     porDia: cfg?.porDia ?? MORA_POR_DIA,
   };

@@ -222,10 +222,10 @@ function pivot(filas) {
 // Todo el cálculo vive en natillera-app/src/lib/natillera/motorLiquidacion.js
 // (el mismo que usa el modo Supabase). Aquí solo se cargan los datos.
 //
-// Mora: $1.000/día desde MORA_DESDE (default 2026-08-01). Se COBRA por
-// defecto; para apagarla: MORA_HABILITADA=false al arrancar el backend.
+// Mora: $1.000/día desde MORA_DESDE (default 2026-08-01). APAGADA por
+// defecto (en el cierre 2025-26 no se cobra); se activa con MORA_HABILITADA=true.
 const CONFIG_MORA = {
-  habilitada: process.env.MORA_HABILITADA !== "false",
+  habilitada: process.env.MORA_HABILITADA === "true",
   desde: process.env.MORA_DESDE || motor.MORA_DESDE,
 };
 

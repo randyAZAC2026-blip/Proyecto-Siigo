@@ -17,6 +17,6 @@ export function mensajeCobro(p: PendienteSocio, fechaCorte: string): string {
     l.push(`• Rifas/actividades: ${p.boletas_atrasadas} boleta(s) por ${formatCOP(p.valor_rifas)}`);
     for (const r of p.detalle.rifas) l.push(`   - ${r.actividad} #${r.numero}`);
   }
-  l.push("", `Total pendiente: ${formatCOP(p.total)}`, "La mora es de $1.000 por día de atraso. ¡Gracias!");
+  l.push("", `Total pendiente: ${formatCOP(p.total)}`, "¡Gracias!");
   return l.join("\n");
 }

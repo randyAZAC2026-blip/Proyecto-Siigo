@@ -892,11 +892,11 @@ async function socioById(id: number): Promise<HistorialSocio> {
 
 // -------------------- mora, rifas y liquidación (motorLiquidacion.js) --------------------
 // En Supabase no hay backend: se traen los datos y el cálculo lo hace el
-// mismo motor que usa el backend Express. La mora se cobra salvo que
-// VITE_NAT_MORA_HABILITADA=false.
+// mismo motor que usa el backend Express. La mora NO se cobra en el cierre
+// 2025-26 (es regla de 2027); se activa con VITE_NAT_MORA_HABILITADA=true.
 
 const CONFIG_MORA: motor.ConfigMora = {
-  habilitada: (import.meta.env.VITE_NAT_MORA_HABILITADA as string | undefined) !== "false",
+  habilitada: (import.meta.env.VITE_NAT_MORA_HABILITADA as string | undefined) === "true",
 };
 
 type FilaBoletaDb = {

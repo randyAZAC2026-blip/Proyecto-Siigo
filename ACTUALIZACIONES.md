@@ -2,16 +2,17 @@
 
 ## Diciembre 2026 · Proyección al cierre, moras y rifas atrasadas, utilidades por préstamo
 
-> Reemplaza la sección 1 de abajo: **la mora ahora se cobra por defecto.**
+> **Mora:** en el cierre 2025-26 **no se cobra** (la de $1.000 por día es regla del ciclo 2027).
 
 **Motor único de cálculo:** `natillera-app/src/lib/natillera/motorLiquidacion.js`.
 Lo usan el modo Supabase y el backend Express, así que las cifras salen
 iguales en ambos.
 
-1. **Mora cobrada** ($1.000 por día, desde el 1-ago-2026; decisión de diciembre 2026, igual al reglamento 2027).
+1. **Mora** ($1.000 por día) **apagada en el cierre 2025-26**: es regla del ciclo 2027. El motor la sabe calcular
+   y se activa a propósito.
    - Ahorro: el mes M se paga del **1 al 5 del mes M+1** (diciembre → 1 al 5 de enero).
    - Intereses: cada préstamo vence el mismo día del mes de su desembolso.
-   - Para apagarla: `VITE_NAT_MORA_HABILITADA=false` (Supabase) o `MORA_HABILITADA=false` (backend).
+   - Para activarla: `VITE_NAT_MORA_HABILITADA=true` (Supabase) o `MORA_HABILITADA=true` (backend).
 2. **Informe nuevo "Moras y rifas atrasadas"** (menú Informes): por cada socio muestra las
    cuotas de ahorro e intereses vencidos, la mora y las boletas de rifa sin pagar. Tiene un detalle
    desplegable, exportación a Excel y un mensaje de cobro por WhatsApp.

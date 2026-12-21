@@ -21,9 +21,10 @@ const NOMBRE_REPARTO: Record<string, string> = {
 export function SimuladorLiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void }) {
   const [params, setParams] = useState<SimuladorParams>({
     fecha_corte: HOY,
-    // La mora se cobra y las boletas de rifa sin pagar se descuentan.
-    mora_ahorros: { modo: "cobrar" },
-    mora_intereses: { modo: "cobrar" },
+    // En el cierre 2025-26 la mora no se cobra (es regla de 2027); las boletas
+    // de rifa sin pagar sí se descuentan.
+    mora_ahorros: { modo: "condonar" },
+    mora_intereses: { modo: "condonar" },
     rifas: { modo: "descontar" },
     prestamos: { modo: "total" },
     utilidad: { modo: "toda" },

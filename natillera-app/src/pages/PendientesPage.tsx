@@ -23,7 +23,7 @@ export function PendientesPage() {
   return (
     <InformeLayout
       titulo="Moras y rifas atrasadas"
-      descripcion="Lo que cada socio debe a la fecha: cuotas de ahorro, intereses de préstamo, la mora de $1.000 por día y las boletas de rifa sin pagar. Clic en un socio para ver el detalle."
+      descripcion="Lo que cada socio debe a la fecha: cuotas de ahorro, intereses de préstamo y boletas de rifa sin pagar (la mora de $1.000 por día rige desde 2027). Clic en un socio para ver el detalle."
       Icon={AlertTriangle}
       corte={formatFechaCorta(fecha)}
       horizontal
