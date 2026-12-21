@@ -232,13 +232,13 @@ $f$;
 -- ---------- Estado de cada socio ----------
 CREATE OR REPLACE VIEW natillera2027.vw_estado_socio WITH (security_invoker = true) AS
 WITH r AS (
-  SELECT c.id AS ciclo_id, rc.multa_por_dia, rc.cuotas_vencidas_retiro FROM ciclos c JOIN reglas_ciclo rc ON rc.ciclo_id = c.id WHERE c.anio = 2027
+  SELECT c.id AS ciclo_id, rc.multa_por_dia, rc.cuotas_vencidas_retiro FROM natillera2027.ciclos c JOIN natillera2027.reglas_ciclo rc ON rc.ciclo_id = c.id WHERE c.anio = 2027
 ), cu AS (
   SELECT i.id AS inscripcion_id, i.socio_id, c.tipo, c.valor, c.pagado, m.mes, m.vence, c.completada_en,
          (m.vence < current_date AND c.pagado < c.valor) AS vencida,
          -- Días de mora: desde el vencimiento hasta que se completó (o hasta hoy).
          greatest(0, COALESCE(c.completada_en, current_date) - m.vence) AS dias_mora
-    FROM inscripciones i JOIN cuotas c ON c.inscripcion_id = i.id JOIN meses m ON m.id = c.mes_id
+    FROM natillera2027.inscripciones i JOIN natillera2027.cuotas c ON c.inscripcion_id = i.id JOIN natillera2027.meses m ON m.id = c.mes_id
 ), racha AS (
   -- Cuotas de ahorro vencidas seguidas al final (las más recientes).
   SELECT inscripcion_id, count(*) AS seguidas
@@ -258,7 +258,7 @@ SELECT i.id AS inscripcion_id, i.socio_id, s.nombre, i.cuota_fija, i.mes_ingreso
        COALESCE(sum(cu.dias_mora) FILTER (WHERE cu.vence < current_date), 0) * (SELECT multa_por_dia FROM r) AS mora_causada,
        COALESCE((SELECT seguidas FROM racha WHERE racha.inscripcion_id = i.id), 0) AS cuotas_vencidas_seguidas,
        COALESCE((SELECT seguidas FROM racha WHERE racha.inscripcion_id = i.id), 0) >= (SELECT cuotas_vencidas_retiro FROM r) AS alerta_retiro
-  FROM inscripciones i
+  FROM natillera2027.inscripciones i
   JOIN public.socios s ON s.id = i.socio_id
   LEFT JOIN cu ON cu.inscripcion_id = i.id
  WHERE i.ciclo_id = (SELECT ciclo_id FROM r)
