@@ -10,19 +10,43 @@ import { EstadoSocios2027 } from "@/modulos2027/EstadoSocios2027";
 import { NuevaInscripcion } from "@/modulos2027/NuevaInscripcion";
 import { Reglas2027 } from "@/modulos2027/Reglas2027";
 import { RegistrarPago2027 } from "@/modulos2027/RegistrarPago2027";
+import { Banco2027 } from "@/modulos2027/Banco2027";
+import {
+  cuentasOrigen,
+  movimientos,
+  nombresSocios,
+} from "@/modulos2027/banco2027";
 
-export type Pestana2027 = "reglas" | "socios" | "aportes";
+export type Pestana2027 = "reglas" | "socios" | "banco" | "aportes";
 
-/** Fase 1 de 2027 (esquema natillera2027): reglas, socios inscritos y aportes. */
+/** Fase 1 de 2027 (esquema natillera2027): reglas, socios inscritos, banco y aportes. */
 export function Entorno2027({ pestana }: { pestana: Pestana2027 }) {
   const ciclo = useApi(cargarCiclo, []);
   const [tick, setTick] = useState(0);
   const estado = useApi(estadoSocios, [tick]);
   const gente = useApi(personas, [tick]);
   const pagos = useApi(pagosRecientes, [tick]);
+  const esBanco = pestana === "banco";
+  const banco = useApi(
+    () => (esBanco ? movimientos() : Promise.resolve(null)),
+    [tick, esBanco],
+  );
+  const cuentas = useApi(
+    () => (esBanco ? cuentasOrigen() : Promise.resolve(null)),
+    [tick, esBanco],
+  );
+  const nombres = useApi(
+    () => (esBanco ? nombresSocios() : Promise.resolve(null)),
+    [esBanco],
+  );
   const recargar = () => setTick((t) => t + 1);
 
-  const error = ciclo.error ?? estado.error;
+  const error =
+    ciclo.error ??
+    estado.error ??
+    banco.error ??
+    cuentas.error ??
+    nombres.error;
   if (error) {
     return (
       <p className="rounded-[var(--radius-card)] border border-[var(--color-warning)] bg-[var(--color-warning)]/10 p-4 text-sm">
@@ -48,6 +72,24 @@ export function Entorno2027({ pestana }: { pestana: Pestana2027 }) {
         />
         <EstadoSocios2027 filas={estado.data} />
       </div>
+    );
+  }
+
+  if (esBanco) {
+    if (!banco.data || !cuentas.data || !nombres.data)
+      return (
+        <p className="text-sm text-[var(--color-muted)]">Cargando banco…</p>
+      );
+    return (
+      <Banco2027
+        ciclo={ciclo.data.ciclo}
+        reglas={reglas}
+        socios={estado.data}
+        movimientos={banco.data}
+        cuentas={cuentas.data}
+        nombres={nombres.data}
+        onCambio={recargar}
+      />
     );
   }
 

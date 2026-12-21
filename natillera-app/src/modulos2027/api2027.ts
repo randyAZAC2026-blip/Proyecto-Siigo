@@ -5,7 +5,7 @@
  */
 import { supabase } from "@/lib/supabase/client";
 
-const db = () => supabase.schema("natillera2027");
+export const db = () => supabase.schema("natillera2027");
 
 export interface Reglas2027 {
   cuota_ahorro_minima: number;
@@ -73,7 +73,9 @@ export interface Pago2027 {
 }
 
 /** Traduce los errores típicos a algo que se entienda en pantalla. */
-function explicar(e: { message: string; code?: string } | null): never | void {
+export function explicar(
+  e: { message: string; code?: string } | null,
+): never | void {
   if (!e) return;
   if (
     /schema must be one of|Invalid schema|PGRST106/i.test(
@@ -88,7 +90,7 @@ function explicar(e: { message: string; code?: string } | null): never | void {
 }
 
 /** Supabase devuelve numeric como texto: se normaliza a número. */
-const num = (v: unknown) => (v == null ? 0 : Number(v));
+export const num = (v: unknown) => (v == null ? 0 : Number(v));
 
 export async function cargarCiclo(): Promise<{
   ciclo: Ciclo2027;
@@ -194,6 +196,8 @@ export async function registrarPago(p: {
   valor: number;
   concepto: "ahorro" | "rifa";
   notas: string;
+  /** Movimiento del banco del que sale este pago (Banco 2027). */
+  movimientoId?: number;
 }): Promise<void> {
   const { error } = await db().rpc("registrar_pago", {
     p_socio_id: p.socioId,
@@ -201,6 +205,7 @@ export async function registrarPago(p: {
     p_valor: p.valor,
     p_concepto: p.concepto,
     p_notas: p.notas.trim() || null,
+    p_movimiento_banco_id: p.movimientoId ?? null,
   });
   explicar(error);
 }

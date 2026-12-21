@@ -7,6 +7,7 @@ const PESTANAS: { clave: Pestana2027 | "plan"; nombre: string }[] = [
   { clave: "plan", nombre: "Plan" },
   { clave: "reglas", nombre: "Reglas del ciclo" },
   { clave: "socios", nombre: "Socios 2027" },
+  { clave: "banco", nombre: "Banco" },
   { clave: "aportes", nombre: "Aportes" },
 ];
 
