@@ -31,7 +31,7 @@ export function ControlesSimulador({
             onChange={(reparto) => upd({ reparto })}
           />
           <RadioGroup<ModoMora>
-            label="Mora ($500/día)"
+            label="Mora ($1.000/día)"
             value={moraModo}
             onChange={(modo) => upd({ mora_ahorros: { modo }, mora_intereses: { modo } })}
             options={[

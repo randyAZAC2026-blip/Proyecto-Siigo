@@ -7,14 +7,14 @@
 // el backend lo importa directo con Node, sin compilar.
 //
 // Reglas de negocio:
-//   - Mora: $500 por día de atraso, solo desde MORA_DESDE (2026-08-01).
+//   - Mora: $1.000 por día de atraso, solo desde MORA_DESDE (2026-08-01).
 //     · Ahorro: el mes M se paga del 1 al 5 del mes M+1 (fecha_corte_ahorro).
 //     · Intereses: cada préstamo vence el mismo día del mes de su desembolso.
 //   - Boletas de rifa/actividad asignadas a un socio y sin pagar, cuyo evento
 //     ya ocurrió a la fecha de corte, se descuentan de lo que recibe.
 //   - Préstamos de un referido se le cargan al socio que lo refirió.
 
-export const MORA_POR_DIA = 500;
+export const MORA_POR_DIA = 1000;
 export const MORA_DESDE = "2026-08-01";
 export const DIA_CORTE_AHORRO = 5;
 

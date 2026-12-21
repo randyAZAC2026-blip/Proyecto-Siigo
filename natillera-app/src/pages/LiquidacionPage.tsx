@@ -39,7 +39,7 @@ export function LiquidacionPage({ onVolver: _onVolver }: { onVolver: () => void 
   return (
     <InformeLayout
       titulo="Liquidación"
-      descripcion="Si el ciclo se cerrara hoy: cada socio recibe lo que aportó (ahorro, actividades, rifa e intereses pagados) menos lo que debe (saldo de préstamo, multas, mora de $500 por día y boletas de rifa sin pagar)."
+      descripcion="Si el ciclo se cerrara hoy: cada socio recibe lo que aportó (ahorro, actividades, rifa e intereses pagados) menos lo que debe (saldo de préstamo, multas, mora de $1.000 por día y boletas de rifa sin pagar)."
       Icon={Wallet}
       horizontal
       cargando={loading}
