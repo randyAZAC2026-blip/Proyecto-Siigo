@@ -25,7 +25,10 @@ export function EstadoSocios2027({ filas }: { filas: EstadoSocio2027[] }) {
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>Socio</TableHead>
+            <TableHead className="sticky left-0 z-10 bg-[var(--color-surface)]">
+              Socio
+            </TableHead>
+            <TableHead>Alerta</TableHead>
             <TableHead className="text-right">Cuota</TableHead>
             <TableHead>Desde</TableHead>
             <TableHead className="text-right">Compromiso del año</TableHead>
@@ -33,7 +36,6 @@ export function EstadoSocios2027({ filas }: { filas: EstadoSocio2027[] }) {
             <TableHead className="text-right">Ahorro vencido</TableHead>
             <TableHead className="text-right">Rifa vencida</TableHead>
             <TableHead className="text-right">Mora</TableHead>
-            <TableHead>Alerta</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -44,7 +46,20 @@ export function EstadoSocios2027({ filas }: { filas: EstadoSocio2027[] }) {
                 f.alerta_retiro ? "bg-[var(--color-destructive)]/10" : undefined
               }
             >
-              <TableCell className="font-medium">{f.nombre}</TableCell>
+              <TableCell
+                className={`sticky left-0 z-10 max-w-[150px] whitespace-normal font-medium sm:max-w-none ${f.alerta_retiro ? "bg-[color-mix(in_srgb,var(--color-destructive)_10%,var(--color-surface))]" : "bg-[var(--color-surface)]"}`}
+              >
+                {f.nombre}
+              </TableCell>
+              <TableCell className="whitespace-nowrap text-xs">
+                {f.estado === "retirada"
+                  ? "Retirado"
+                  : f.alerta_retiro
+                    ? `Riesgo de retiro: ${f.cuotas_vencidas_seguidas} vencidas seguidas`
+                    : f.cuotas_vencidas_seguidas > 0
+                      ? `${f.cuotas_vencidas_seguidas} vencida(s)`
+                      : "Al día"}
+              </TableCell>
               <TableCell className="text-right tabular-nums">
                 {formatCOP(f.cuota_fija)}
               </TableCell>
@@ -68,19 +83,13 @@ export function EstadoSocios2027({ filas }: { filas: EstadoSocio2027[] }) {
               <TableCell className="text-right tabular-nums">
                 {formatCOP(f.mora_causada)}
               </TableCell>
-              <TableCell className="text-xs">
-                {f.estado === "retirada"
-                  ? "Retirado"
-                  : f.alerta_retiro
-                    ? `⚠ ${f.cuotas_vencidas_seguidas} vencidas seguidas`
-                    : f.cuotas_vencidas_seguidas > 0
-                      ? `${f.cuotas_vencidas_seguidas} vencida(s)`
-                      : "Al día"}
-              </TableCell>
             </TableRow>
           ))}
           <TableRow className="bg-[var(--color-background)] font-semibold hover:bg-[var(--color-background)]">
-            <TableCell>{filas.length} socios</TableCell>
+            <TableCell className="sticky left-0 z-10 bg-[var(--color-background)]">
+              {filas.length} socios
+            </TableCell>
+            <TableCell />
             <TableCell />
             <TableCell />
             <TableCell className="text-right tabular-nums">
@@ -98,7 +107,6 @@ export function EstadoSocios2027({ filas }: { filas: EstadoSocio2027[] }) {
             <TableCell className="text-right tabular-nums">
               {formatCOP(t("mora_causada"))}
             </TableCell>
-            <TableCell />
           </TableRow>
         </TableBody>
       </Table>

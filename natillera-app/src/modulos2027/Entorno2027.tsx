@@ -50,18 +50,34 @@ export function Entorno2027({ pestana }: { pestana: Pestana2027 }) {
   const error =
     ciclo.error ??
     estado.error ??
+    gente.error ??
+    pagos.error ??
     banco.error ??
     cuentas.error ??
     nombres.error;
   if (error) {
     return (
-      <p className="rounded-[var(--radius-card)] border border-[var(--color-warning)] bg-[var(--color-warning)]/10 p-4 text-sm">
-        {error}
-      </p>
+      <div
+        role="alert"
+        className="space-y-2 rounded-[var(--radius-card)] border border-[var(--color-warning)] bg-[var(--color-warning)]/10 p-4 text-sm"
+      >
+        <p>No se pudo cargar 2027: {error}</p>
+        <button
+          type="button"
+          onClick={recargar}
+          className="min-h-11 rounded-[var(--radius-default)] border border-[var(--color-border)] bg-[var(--color-surface)] px-4 font-medium sm:min-h-9"
+        >
+          Reintentar
+        </button>
+      </div>
     );
   }
   if (!ciclo.data || !estado.data)
-    return <p className="text-sm text-[var(--color-muted)]">Cargando 2027…</p>;
+    return (
+      <p role="status" className="text-sm text-[var(--color-muted)]">
+        Cargando 2027…
+      </p>
+    );
   const { reglas, meses } = ciclo.data;
 
   if (pestana === "reglas") return <Reglas2027 {...ciclo.data} />;
@@ -92,7 +108,9 @@ export function Entorno2027({ pestana }: { pestana: Pestana2027 }) {
   if (esBanco) {
     if (!banco.data || !cuentas.data || !nombres.data)
       return (
-        <p className="text-sm text-[var(--color-muted)]">Cargando banco…</p>
+        <p role="status" className="text-sm text-[var(--color-muted)]">
+          Cargando banco…
+        </p>
       );
     return (
       <Banco2027

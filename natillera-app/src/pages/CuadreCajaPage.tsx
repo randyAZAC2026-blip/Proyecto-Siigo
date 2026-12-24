@@ -24,10 +24,18 @@ export function CuadreCajaPage() {
   const pagadas = pagadasLocal ?? pagadasQ.data ?? null;
 
   const listo = !!liq.data && !!socios.data && !!caja.data;
-  const base = liq.data && socios.data && caja.data ? cuadreLiquidacion(liq.data, socios.data, pagadas) : null;
+  const base =
+    liq.data && socios.data && caja.data
+      ? cuadreLiquidacion(liq.data, socios.data, pagadas)
+      : null;
   const disponible = (caja.data?.banco ?? 0) + (caja.data?.efectivo ?? 0);
   const r = base
-    ? { ...base, disponible, tendria: disponible + base.porCobrarTotal, pagos: base.aPagarTotal + base.contador.total + base.digitador }
+    ? {
+        ...base,
+        disponible,
+        tendria: disponible + base.porCobrarTotal,
+        pagos: base.aPagarTotal + base.contador.total + base.digitador,
+      }
     : null;
   const quien = quienLocal ?? caja.data?.efectivoQuien ?? "";
 
@@ -39,10 +47,18 @@ export function CuadreCajaPage() {
     pagadasQ.reload();
   }
 
-  async function guardar(clave: "caja_banco" | "caja_efectivo", v: number, descripcion?: string) {
+  async function guardar(
+    clave: "caja_banco" | "caja_efectivo",
+    v: number,
+    descripcion?: string,
+  ) {
     setError(null);
     try {
-      await api.guardarCaja(clave, v, clave === "caja_efectivo" ? (descripcion ?? quien) : descripcion);
+      await api.guardarCaja(
+        clave,
+        v,
+        clave === "caja_efectivo" ? (descripcion ?? quien) : descripcion,
+      );
       caja.reload();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -77,9 +93,21 @@ export function CuadreCajaPage() {
       resumen={
         r
           ? [
-              { label: "Disponible hoy", valor: formatCOPCompacto(r.disponible), detalle: "Banco + efectivo" },
-              { label: "Cuentas por cobrar", valor: formatCOPCompacto(r.porCobrarTotal), detalle: `${r.porCobrar.length} ${r.porCobrar.length === 1 ? "socio" : "socios"}` },
-              { label: "Falta por pagar", valor: formatCOPCompacto(r.pagos), detalle: "Socios + contador + digitador" },
+              {
+                label: "Disponible hoy",
+                valor: formatCOPCompacto(r.disponible),
+                detalle: "Banco + efectivo",
+              },
+              {
+                label: "Cuentas por cobrar",
+                valor: formatCOPCompacto(r.porCobrarTotal),
+                detalle: `${r.porCobrar.length} ${r.porCobrar.length === 1 ? "socio" : "socios"}`,
+              },
+              {
+                label: "Falta por pagar",
+                valor: formatCOPCompacto(r.pagos),
+                detalle: "Socios + contador + digitador",
+              },
               {
                 label: "Si los que deben pagan",
                 valor: formatCOPCompacto(Math.abs(r.tendria - r.pagos)),
@@ -100,21 +128,44 @@ export function CuadreCajaPage() {
                 ],
                 filas: [
                   ["Saldo en el banco", caja.data?.banco ?? 0],
-                  [`Efectivo${quien ? ` (lo tiene ${quien})` : ""}`, caja.data?.efectivo ?? 0],
+                  [
+                    `Efectivo${quien ? ` (lo tiene ${quien})` : ""}`,
+                    caja.data?.efectivo ?? 0,
+                  ],
                   ["Disponible hoy", r.disponible],
                   ["Cuentas por cobrar", r.porCobrarTotal],
                   ["Tendría que haber", r.tendria],
                   ["Falta por pagar a los socios", -r.aPagarTotal],
                   ["Digitador: 20 % de la administración", -r.digitador],
-                  ["Contador: 80 % de la administración", -r.contador.administracion],
+                  [
+                    "Contador: 80 % de la administración",
+                    -r.contador.administracion,
+                  ],
                   ...(r.contador.donado > 0
-                    ? [["Donado por el contador (multas + utilidades sin derecho): queda en la natillera", r.contador.donado] as [string, number]]
+                    ? [
+                        [
+                          "Donado por el contador (multas + utilidades sin derecho): queda en la natillera",
+                          r.contador.donado,
+                        ] as [string, number],
+                      ]
                     : [
-                        ["Contador: multas pagadas", -r.contador.multas] as [string, number],
-                        ["Contador: utilidades sin derecho", -r.contador.sinDerecho] as [string, number],
+                        ["Contador: multas pagadas", -r.contador.multas] as [
+                          string,
+                          number,
+                        ],
+                        [
+                          "Contador: utilidades sin derecho",
+                          -r.contador.sinDerecho,
+                        ] as [string, number],
                       ]),
-                  ["Si los que deben pagan (sobra / falta)", r.tendria - r.pagos],
-                  ["Con la plata de hoy (sobra / falta)", r.disponible - r.pagos],
+                  [
+                    "Si los que deben pagan (sobra / falta)",
+                    r.tendria - r.pagos,
+                  ],
+                  [
+                    "Con la plata de hoy (sobra / falta)",
+                    r.disponible - r.pagos,
+                  ],
                 ],
               },
               {
@@ -133,7 +184,11 @@ export function CuadreCajaPage() {
                   { titulo: "Neto a recibir", tipo: "moneda" },
                   { titulo: "Ya pagado", tipo: "texto" },
                 ],
-                filas: r.aPagar.map((x) => [x.nombre, x.valor, x.pagada ? "Sí" : ""]),
+                filas: r.aPagar.map((x) => [
+                  x.nombre,
+                  x.valor,
+                  x.pagada ? "Sí" : "",
+                ]),
                 totales: ["FALTA POR PAGAR", r.aPagarTotal, ""],
               },
             ]
@@ -141,7 +196,7 @@ export function CuadreCajaPage() {
       }
     >
       {r && (
-        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
           <CuentasCuadre
             r={r}
             banco={caja.data?.banco ?? null}
@@ -149,12 +204,19 @@ export function CuadreCajaPage() {
             quien={quien}
             onQuien={(v, guardarYa) => {
               setQuienLocal(v);
-              if (guardarYa && caja.data?.efectivo != null) void guardar("caja_efectivo", caja.data.efectivo, v).catch(() => {});
+              if (guardarYa && caja.data?.efectivo != null)
+                void guardar("caja_efectivo", caja.data.efectivo, v).catch(
+                  () => {},
+                );
             }}
             onGuardar={(clave, v) => guardar(clave, v)}
             error={error}
           />
-          <SociosPorPagar filas={r.aPagar} puedeMarcar={pagadas != null} onMarcar={(id, p) => void marcar(id, p)} />
+          <SociosPorPagar
+            filas={r.aPagar}
+            puedeMarcar={pagadas != null}
+            onMarcar={(id, p) => void marcar(id, p)}
+          />
         </div>
       )}
     </InformeLayout>

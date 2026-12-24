@@ -15,7 +15,11 @@ import {
   type LineaDesgloseExtracto,
   type ResultadoDeshacerDesglose,
 } from "@/lib/dashboard/api";
-import { formatCOP, formatFechaCorta, nombreConcepto } from "@/lib/natillera/format";
+import {
+  formatCOP,
+  formatFechaCorta,
+  nombreConcepto,
+} from "@/lib/natillera/format";
 
 /**
  * Muestra cómo quedó desglosado un movimiento del banco y permite deshacerlo
@@ -59,7 +63,9 @@ export function DesgloseExtractoModal({
     (s, l) => s + ((l.tipo === "egreso") === salida ? l.valor : -l.valor),
     0,
   );
-  const prestamos = (lineas ?? []).filter((l) => l.concepto === "PRESTAMO" && !l.del_excel).length;
+  const prestamos = (lineas ?? []).filter(
+    (l) => l.concepto === "PRESTAMO" && !l.del_excel,
+  ).length;
   const borrables = (lineas ?? []).filter((l) => !l.del_excel).length;
   const soltables = (lineas ?? []).length - borrables;
 
@@ -93,17 +99,21 @@ export function DesgloseExtractoModal({
         {delExcel ? (
           <p className="text-sm text-[var(--color-text)]">
             Este movimiento venía conciliado desde el Excel
-            {fila.socio_nombre ? ` a nombre de ${fila.socio_nombre}` : ""}, sin pagos unidos en la app.
-            Si lo deshaces, queda pendiente para que registres el desglose correcto.
+            {fila.socio_nombre ? ` a nombre de ${fila.socio_nombre}` : ""}, sin
+            pagos unidos en la app. Si lo deshaces, queda pendiente para que
+            registres el desglose correcto.
           </p>
         ) : lineas === null && !error ? (
           <p className="text-sm text-[var(--color-muted)]">Cargando…</p>
         ) : (
-          <ul className="divide-y divide-[var(--color-border)] rounded-[var(--radius-input)] border border-[var(--color-border)]">
+          <ul className="divide-y divide-[var(--color-border)] rounded-[var(--radius-default)] border border-[var(--color-border)]">
             {(lineas ?? []).map((l) => {
               const descuenta = (l.tipo === "egreso") !== salida;
               return (
-                <li key={l.transaccion_id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+                <li
+                  key={l.transaccion_id}
+                  className="flex items-center justify-between gap-3 px-3 py-2 text-sm"
+                >
                   <div className="min-w-0">
                     <div className="font-medium text-[var(--color-text)]">
                       {nombreConcepto(l.concepto)}
@@ -114,7 +124,8 @@ export function DesgloseExtractoModal({
                       )}
                     </div>
                     <div className="truncate text-xs text-[var(--color-muted)]">
-                      {l.socio_nombre ?? "Sin socio"} · {formatFechaCorta(l.fecha_pago)}
+                      {l.socio_nombre ?? "Sin socio"} ·{" "}
+                      {formatFechaCorta(l.fecha_pago)}
                     </div>
                   </div>
                   <span className="shrink-0 tabular-nums font-semibold">
@@ -127,24 +138,37 @@ export function DesgloseExtractoModal({
             {lineas && lineas.length > 0 && (
               <li className="flex items-center justify-between px-3 py-2 text-sm">
                 <span className="text-[var(--color-muted)]">Neto</span>
-                <span className="tabular-nums font-semibold">{formatCOP(neto)}</span>
+                <span className="tabular-nums font-semibold">
+                  {formatCOP(neto)}
+                </span>
               </li>
             )}
           </ul>
         )}
 
         {confirmar && !delExcel && (
-          <div className="rounded-[var(--radius-input)] border border-[var(--color-warning)]/50 bg-[var(--color-warning)]/10 p-3 text-sm space-y-1">
+          <div className="rounded-[var(--radius-default)] border border-[var(--color-warning)]/50 bg-[var(--color-warning)]/10 p-3 text-sm space-y-1">
             <p className="font-medium">Al deshacer:</p>
             <ul className="list-disc pl-5 text-xs space-y-0.5">
               {borrables > 0 && (
                 <li>
                   Se borran {borrables} pago(s) registrados desde la app
-                  {prestamos > 0 ? `, incluido el préstamo (sale de la cartera)` : ""}.
+                  {prestamos > 0
+                    ? `, incluido el préstamo (sale de la cartera)`
+                    : ""}
+                  .
                 </li>
               )}
-              {soltables > 0 && <li>{soltables} pago(s) del Excel se sueltan, pero siguen registrados.</li>}
-              <li>El movimiento queda pendiente y se abre el registro para que lo hagas bien.</li>
+              {soltables > 0 && (
+                <li>
+                  {soltables} pago(s) del Excel se sueltan, pero siguen
+                  registrados.
+                </li>
+              )}
+              <li>
+                El movimiento queda pendiente y se abre el registro para que lo
+                hagas bien.
+              </li>
             </ul>
           </div>
         )}
@@ -161,7 +185,12 @@ export function DesgloseExtractoModal({
             Cerrar
           </Button>
           {onCompletar && !confirmar && (
-            <Button variant="outline" onClick={onCompletar} disabled={trabajando} className="gap-1">
+            <Button
+              variant="outline"
+              onClick={onCompletar}
+              disabled={trabajando}
+              className="gap-1"
+            >
               <PlusCircle className="size-4" />
               Completar lo que falta
             </Button>
@@ -176,7 +205,11 @@ export function DesgloseExtractoModal({
               {trabajando ? "Deshaciendo…" : "Sí, deshacer y corregir"}
             </Button>
           ) : (
-            <Button onClick={() => setConfirmar(true)} disabled={lineas === null} className="gap-1">
+            <Button
+              onClick={() => setConfirmar(true)}
+              disabled={lineas === null}
+              className="gap-1"
+            >
               <Undo2 className="size-4" />
               Deshacer para corregir
             </Button>

@@ -99,7 +99,7 @@ export function Banco2027({
               key={f.clave}
               onClick={() => setFiltro(f.clave)}
               aria-pressed={filtro === f.clave}
-              className={`rounded-full border px-3 py-1 text-xs ${
+              className={`min-h-11 rounded-full border px-3 text-xs sm:min-h-0 sm:py-1 ${
                 filtro === f.clave
                   ? "border-[var(--color-primary)] bg-[var(--color-primary)]/10 font-semibold"
                   : "border-[var(--color-border)] text-[var(--color-muted)]"
@@ -118,14 +118,14 @@ export function Banco2027({
             : "No hay movimientos en este filtro."}
         </p>
       ) : (
-        <div className="overflow-x-auto rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] shadow-[var(--shadow-card)]">
+        <div className="@container overflow-x-auto rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] shadow-[var(--shadow-card)]">
           <Table>
             <TableHeader>
               <TableRow>
                 <TableHead>Fecha</TableHead>
+                <TableHead className="text-right">Monto</TableHead>
                 <TableHead>Descripción</TableHead>
                 <TableHead>Cuenta de origen</TableHead>
-                <TableHead className="text-right">Monto</TableHead>
                 <TableHead>Aplicado a</TableHead>
               </TableRow>
             </TableHeader>
@@ -140,23 +140,14 @@ export function Banco2027({
                           : undefined
                       }
                     >
-                      <TableCell className="whitespace-nowrap">
+                      <TableCell className="whitespace-nowrap text-xs sm:text-sm">
                         {formatFechaCorta(m.fecha)}
-                      </TableCell>
-                      <TableCell
-                        className="max-w-[320px] truncate text-xs"
-                        title={m.descripcion ?? ""}
-                      >
-                        {m.descripcion ?? "—"}
-                      </TableCell>
-                      <TableCell className="text-xs tabular-nums">
-                        {m.dependencia ?? "—"}
                       </TableCell>
                       <TableCell className="text-right">
                         {pendiente(m) ? (
                           <button
                             onClick={() => setAbierto(m.id)}
-                            className="rounded-[var(--radius-default)] px-2 py-0.5 font-semibold tabular-nums text-[var(--color-primary)] underline decoration-dotted underline-offset-4 hover:bg-[var(--color-primary)]/10"
+                            className="inline-flex min-h-11 items-center whitespace-nowrap rounded-[var(--radius-default)] px-2 font-semibold tabular-nums text-[var(--color-primary)] underline decoration-dotted underline-offset-4 hover:bg-[var(--color-primary)]/10 sm:min-h-0 sm:py-0.5"
                             title="Ver a quién corresponde"
                           >
                             {formatCOP(m.monto)}
@@ -168,6 +159,15 @@ export function Banco2027({
                             {formatCOP(m.monto)}
                           </span>
                         )}
+                      </TableCell>
+                      <TableCell
+                        className="max-w-[200px] truncate text-xs sm:max-w-[320px]"
+                        title={m.descripcion ?? ""}
+                      >
+                        {m.descripcion ?? "—"}
+                      </TableCell>
+                      <TableCell className="text-xs tabular-nums">
+                        {m.dependencia ?? "—"}
                       </TableCell>
                       <TableCell className="text-xs">
                         {m.pagos.length > 0
@@ -192,8 +192,8 @@ export function Banco2027({
                           colSpan={5}
                           className="whitespace-normal p-2"
                         >
-                          {/* En celular la tabla se desplaza de lado: el panel queda fijo al ancho visible. */}
-                          <div className="sticky left-0 max-w-[calc(100vw-3rem)] md:max-w-none">
+                          {/* La tabla se desplaza de lado: el panel queda fijo al ancho visible del contenedor. */}
+                          <div className="sticky left-0 max-w-[calc(100cqw-1rem)]">
                             <AplicarMovimiento2027
                               key={`${m.id}-${m.aplicado}`}
                               movimiento={m}

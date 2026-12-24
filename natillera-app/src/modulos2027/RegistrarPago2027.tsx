@@ -70,7 +70,7 @@ export function RegistrarPago2027({
   }
 
   const campo =
-    "h-9 w-full rounded-[var(--radius-default)] border border-[var(--color-border)] bg-[var(--color-surface)] px-2 text-sm";
+    "h-11 w-full rounded-[var(--radius-default)] border border-[var(--color-border)] bg-[var(--color-surface)] px-2 text-base sm:h-9 sm:text-sm";
   const tarjeta =
     "rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] p-4 shadow-[var(--shadow-card)]";
   return (

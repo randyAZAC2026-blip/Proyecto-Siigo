@@ -18,7 +18,9 @@ export function StatTile({
   const contenido = (
     <>
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-medium text-[var(--color-muted)]">{label}</span>
+        <span className="text-xs font-medium text-[var(--color-muted)]">
+          {label}
+        </span>
         <span className="grid size-7 place-items-center rounded-lg bg-[var(--color-primary)]/8 text-[var(--color-primary)]">
           <Icon className="size-3.5" aria-hidden />
         </span>
@@ -28,8 +30,13 @@ export function StatTile({
       </div>
       {detalle && (
         <div className="mt-1 flex items-center gap-1 text-xs text-[var(--color-muted)]">
-          <span className="truncate">{detalle}</span>
-          {onClick && <ChevronRight className="ml-auto size-3.5 shrink-0 opacity-60" aria-hidden />}
+          <span className="line-clamp-2">{detalle}</span>
+          {onClick && (
+            <ChevronRight
+              className="ml-auto size-3.5 shrink-0 opacity-60"
+              aria-hidden
+            />
+          )}
         </div>
       )}
     </>

@@ -1,6 +1,13 @@
 import { Eye, EyeOff, PencilLine } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { formatCOP } from "@/lib/natillera/format";
 import { USA_SUPABASE, type MatrizPrestamos } from "@/lib/dashboard/api";
 import { DetalladoPrestamosButton } from "@/components/dashboard/DetalladoPrestamosButton";
@@ -47,17 +54,20 @@ export function DetallePrestamosSocio({
 
   return (
     <div className="space-y-4">
-      {USA_SUPABASE && (
+      {/* Herramientas de tesorería: el socio no las ve (en su vista no llega onOcultar). */}
+      {USA_SUPABASE && onOcultar && (
         <div className="flex flex-wrap justify-end gap-2">
-          {onOcultar && (
-            <Button variant="outline" size="sm" onClick={() => onOcultar(fila)}>
-              {fila.oculto ? <Eye className="size-4" /> : <EyeOff className="size-4" />}
-              {fila.oculto ? "Mostrar sus préstamos" : "Esconder sus préstamos"}
-            </Button>
-          )}
+          <Button variant="outline" size="sm" onClick={() => onOcultar(fila)}>
+            {fila.oculto ? (
+              <Eye className="size-4" />
+            ) : (
+              <EyeOff className="size-4" />
+            )}
+            {fila.oculto ? "Mostrar sus préstamos" : "Esconder sus préstamos"}
+          </Button>
           <DetalladoPrestamosButton
             socio={{ id: fila.socio_id, nombre: fila.socio }}
-            etiqueta={`Detallado de ${fila.socio} en Excel`}
+            etiqueta="Detallado en Excel"
           />
         </div>
       )}
@@ -69,12 +79,18 @@ export function DetallePrestamosSocio({
           <Table className={TABLA_COMPACTA}>
             <TableHeader>
               <TableRow>
-                <TableHead><span className="max-sm:hidden">Préstamo </span>#</TableHead>
-                <TableHead className="hidden sm:table-cell">Desembolso</TableHead>
+                <TableHead>
+                  <span className="max-sm:hidden">Préstamo </span>#
+                </TableHead>
+                <TableHead className="hidden sm:table-cell">
+                  Desembolso
+                </TableHead>
                 <TableHead className="text-right">Prestado</TableHead>
                 <TableHead className="text-right">Abonado</TableHead>
                 <TableHead className="text-right">Debe hoy</TableHead>
-                <TableHead className="hidden sm:table-cell text-right">Intereses pagados</TableHead>
+                <TableHead className="hidden sm:table-cell text-right">
+                  Intereses pagados
+                </TableHead>
                 {onCorregir && <TableHead />}
               </TableRow>
             </TableHeader>
@@ -82,7 +98,9 @@ export function DetallePrestamosSocio({
               {fila.prestamos.map((p) => (
                 <TableRow key={p.prestamo_id}>
                   <TableCell className="text-xs">#{p.prestamo_id}</TableCell>
-                  <TableCell className="hidden sm:table-cell text-xs">{p.fecha_desembolso ?? "—"}</TableCell>
+                  <TableCell className="hidden sm:table-cell text-xs">
+                    {p.fecha_desembolso ?? "—"}
+                  </TableCell>
                   <TableCell className="text-right tabular-nums text-xs">
                     {formatCOP(p.monto_prestado)}
                   </TableCell>
@@ -127,7 +145,9 @@ export function DetallePrestamosSocio({
                 <TableHead>Mes</TableHead>
                 <TableHead className="text-right">Abono capital</TableHead>
                 <TableHead className="text-right">Intereses pagados</TableHead>
-                <TableHead className="hidden sm:table-cell text-right">Total</TableHead>
+                <TableHead className="hidden sm:table-cell text-right">
+                  Total
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -173,7 +193,6 @@ export function DetallePrestamosSocio({
           </div>
         )}
       </div>
-
     </div>
   );
 }

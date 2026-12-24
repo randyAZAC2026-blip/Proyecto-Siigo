@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Landmark,
   Search,
@@ -17,7 +17,13 @@ import { SugerenciasModal } from "@/components/dashboard/SugerenciasModal";
 import { SugerenciasIAModal } from "@/components/dashboard/SugerenciasIAModal";
 import { ReglasModal } from "@/components/dashboard/ReglasModal";
 import { ClasificarMenu } from "@/components/dashboard/ClasificarMenu";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+} from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
@@ -60,6 +66,12 @@ export function BancoPage({ onVolver }: { onVolver: () => void }) {
   const [hasta, setHasta] = useState<string>("");
   const [q, setQ] = useState<string>("");
   const [offset, setOffset] = useState(0);
+  // Al cambiar de página se vuelve al inicio de la lista (en el celular quedaba al fondo).
+  const listaRef = useRef<HTMLDivElement>(null);
+  const irAPagina = (o: number) => {
+    setOffset(o);
+    listaRef.current?.scrollIntoView({ block: "start" });
+  };
   const limit = 50;
 
   const [modalPreset, setModalPreset] = useState<PagoPreset | null>(null);
@@ -81,7 +93,10 @@ export function BancoPage({ onVolver }: { onVolver: () => void }) {
       origen: origen || undefined,
       // "abiertos" = todo lo que requiere trabajo (pendiente, parcial, excedido).
       conciliado: conciliado === "abiertos" ? ("false" as const) : undefined,
-      estado: conciliado && conciliado !== "abiertos" ? (conciliado as EstadoExtracto) : undefined,
+      estado:
+        conciliado && conciliado !== "abiertos"
+          ? (conciliado as EstadoExtracto)
+          : undefined,
       desde: desde || undefined,
       hasta: hasta || undefined,
       q: q || undefined,
@@ -91,7 +106,10 @@ export function BancoPage({ onVolver }: { onVolver: () => void }) {
     [origen, conciliado, desde, hasta, q, offset],
   );
 
-  const { data, loading, error, reload } = useApi(() => api.extractos(filtros), [filtros]);
+  const { data, loading, error, reload } = useApi(
+    () => api.extractos(filtros),
+    [filtros],
+  );
   const bancosQ = useApi(() => api.bancos(), []);
   const sugerenciasQ = useApi(() => api.sugerenciasDependencia(), []);
   // Cuántas conciliaciones seguras hay listas para aceptar (solo en la nube).
@@ -112,7 +130,8 @@ export function BancoPage({ onVolver }: { onVolver: () => void }) {
   // Aprendizaje: lookup rápido dependencia → socio más visto antes.
   const sugerenciasMap = useMemo(() => {
     const map = new Map<string, SugerenciaDependencia>();
-    for (const s of sugerenciasQ.data?.sugerencias ?? []) map.set(s.dependencia, s);
+    for (const s of sugerenciasQ.data?.sugerencias ?? [])
+      map.set(s.dependencia, s);
     return map;
   }, [sugerenciasQ.data]);
 
@@ -131,7 +150,11 @@ export function BancoPage({ onVolver }: { onVolver: () => void }) {
         <div className="flex flex-wrap gap-2">
           {USA_SUPABASE && (
             <>
-              <Button size="sm" onClick={() => setModalSugerencias(true)} className="gap-1">
+              <Button
+                size="sm"
+                onClick={() => setModalSugerencias(true)}
+                className="gap-1"
+              >
                 <Sparkles className="size-4" />
                 Sugerencias
                 {(conciliablesQ.data?.length ?? 0) > 0 && (
@@ -140,15 +163,28 @@ export function BancoPage({ onVolver }: { onVolver: () => void }) {
                   </span>
                 )}
               </Button>
-              <Button variant="outline" size="sm" onClick={() => setModalIA(true)} className="gap-1">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setModalIA(true)}
+                className="gap-1"
+              >
                 <WandSparkles className="size-4" />
                 Sugerir con IA
               </Button>
-              <Button variant="outline" size="sm" onClick={() => setModalReglas(true)} className="gap-1">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setModalReglas(true)}
+                className="gap-1"
+              >
                 <ListChecks className="size-4" />
                 Reglas
               </Button>
-              <DescargarExtractosButton desde={desde || undefined} hasta={hasta || undefined} />
+              <DescargarExtractosButton
+                desde={desde || undefined}
+                hasta={hasta || undefined}
+              />
             </>
           )}
           <Button
@@ -187,7 +223,12 @@ export function BancoPage({ onVolver }: { onVolver: () => void }) {
             <Trash2 className="size-4" />
             Borrar por fecha
           </Button>
-          <Button variant="outline" size="sm" onClick={() => setModalDuplicados(true)} className="gap-1">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setModalDuplicados(true)}
+            className="gap-1"
+          >
             <CopyX className="size-4" />
             Revisar duplicados
           </Button>
@@ -249,7 +290,9 @@ export function BancoPage({ onVolver }: { onVolver: () => void }) {
                 onChange={(e) => setConciliado(e.target.value)}
               >
                 <option value="">Todos</option>
-                <option value="abiertos">Por conciliar (todo lo abierto)</option>
+                <option value="abiertos">
+                  Por conciliar (todo lo abierto)
+                </option>
                 <option value="pendiente">Pendiente</option>
                 <option value="parcial">Parcial</option>
                 <option value="excedido">Excedido</option>
@@ -260,11 +303,19 @@ export function BancoPage({ onVolver }: { onVolver: () => void }) {
             </div>
             <div className="space-y-1.5">
               <Label>Desde</Label>
-              <Input type="date" value={desde} onChange={(e) => setDesde(e.target.value)} />
+              <Input
+                type="date"
+                value={desde}
+                onChange={(e) => setDesde(e.target.value)}
+              />
             </div>
             <div className="space-y-1.5">
               <Label>Hasta</Label>
-              <Input type="date" value={hasta} onChange={(e) => setHasta(e.target.value)} />
+              <Input
+                type="date"
+                value={hasta}
+                onChange={(e) => setHasta(e.target.value)}
+              />
             </div>
             <div className="space-y-1.5">
               <Label>Buscar</Label>
@@ -289,7 +340,10 @@ export function BancoPage({ onVolver }: { onVolver: () => void }) {
         </div>
       )}
 
-      <Card className="rounded-[var(--radius-card)] border-[var(--color-border)]">
+      <Card
+        ref={listaRef}
+        className="scroll-mt-16 rounded-[var(--radius-card)] border-[var(--color-border)]"
+      >
         <CardHeader className="pb-2">
           <CardTitle className="text-base">
             Movimientos {loading && "cargando…"}
@@ -307,7 +361,11 @@ export function BancoPage({ onVolver }: { onVolver: () => void }) {
                 key={fila.id}
                 fila={fila}
                 variante="tarjeta"
-                sugerencia={!fila.socio_id && fila.dependencia ? sugerenciasMap.get(fila.dependencia) : undefined}
+                sugerencia={
+                  !fila.socio_id && fila.dependencia
+                    ? sugerenciasMap.get(fila.dependencia)
+                    : undefined
+                }
                 onCambio={recargarTodo}
                 onRegistrarPago={(preset) => setModalPreset(preset)}
                 onVerDesglose={setDesgloseFila}
@@ -335,7 +393,11 @@ export function BancoPage({ onVolver }: { onVolver: () => void }) {
                 <ExtractoRow
                   key={fila.id}
                   fila={fila}
-                  sugerencia={!fila.socio_id && fila.dependencia ? sugerenciasMap.get(fila.dependencia) : undefined}
+                  sugerencia={
+                    !fila.socio_id && fila.dependencia
+                      ? sugerenciasMap.get(fila.dependencia)
+                      : undefined
+                  }
                   onCambio={recargarTodo}
                   onRegistrarPago={(preset) => setModalPreset(preset)}
                   onVerDesglose={setDesgloseFila}
@@ -343,7 +405,10 @@ export function BancoPage({ onVolver }: { onVolver: () => void }) {
               ))}
               {!loading && data?.filas.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={6} className="text-center text-sm text-[var(--color-muted)]">
+                  <TableCell
+                    colSpan={6}
+                    className="text-center text-sm text-[var(--color-muted)]"
+                  >
                     Sin movimientos con esos filtros
                   </TableCell>
                 </TableRow>
@@ -356,7 +421,7 @@ export function BancoPage({ onVolver }: { onVolver: () => void }) {
               variant="outline"
               size="sm"
               disabled={offset === 0}
-              onClick={() => setOffset(Math.max(0, offset - limit))}
+              onClick={() => irAPagina(Math.max(0, offset - limit))}
             >
               ← Anterior
             </Button>
@@ -367,7 +432,7 @@ export function BancoPage({ onVolver }: { onVolver: () => void }) {
               variant="outline"
               size="sm"
               disabled={!data || offset + limit >= data.total}
-              onClick={() => setOffset(offset + limit)}
+              onClick={() => irAPagina(offset + limit)}
             >
               Siguiente →
             </Button>
@@ -382,7 +447,8 @@ export function BancoPage({ onVolver }: { onVolver: () => void }) {
           onGuardado={() => {
             reload();
             const id = modalPreset.extracto_id;
-            if (modalIA && id != null) setResueltosIA((prev) => new Set(prev).add(id));
+            if (modalIA && id != null)
+              setResueltosIA((prev) => new Set(prev).add(id));
             setModalPreset(null);
           }}
           preset={modalPreset}
@@ -439,12 +505,18 @@ export function BancoPage({ onVolver }: { onVolver: () => void }) {
             setResueltosIA(new Set());
           }}
           onGuardadas={recargarTodo}
-          onEditar={(s, periodoId) => setModalPreset(presetDesdeSugerenciaIA(s, periodoId))}
+          onEditar={(s, periodoId) =>
+            setModalPreset(presetDesdeSugerenciaIA(s, periodoId))
+          }
           resueltos={resueltosIA}
         />
       )}
 
-      <ReglasModal open={modalReglas} onClose={() => setModalReglas(false)} onCambio={recargarTodo} />
+      <ReglasModal
+        open={modalReglas}
+        onClose={() => setModalReglas(false)}
+        onCambio={recargarTodo}
+      />
 
       <BorrarRangoModal
         open={modalBorrar}
@@ -469,14 +541,25 @@ export function BancoPage({ onVolver }: { onVolver: () => void }) {
   );
 }
 
-function MiniTile({ label, value, color }: { label: string; value: string; color: string }) {
+function MiniTile({
+  label,
+  value,
+  color,
+}: {
+  label: string;
+  value: string;
+  color: string;
+}) {
   return (
     <Card className="rounded-[var(--radius-card)] border-[var(--color-border)]">
       <CardContent className="py-3">
         <div className="text-[10px] uppercase tracking-wide text-[var(--color-muted)]">
           {label}
         </div>
-        <div className="text-lg font-semibold tabular-nums mt-1" style={{ color }}>
+        <div
+          className="text-lg font-semibold tabular-nums mt-1"
+          style={{ color }}
+        >
           {value}
         </div>
       </CardContent>
@@ -485,13 +568,23 @@ function MiniTile({ label, value, color }: { label: string; value: string; color
 }
 
 /** Datos con que se abre el registro de pago a partir de un movimiento del banco. */
-function presetDesdeFila(fila: Extracto, sugerencia?: SugerenciaDependencia, socioId?: number | null): PagoPreset {
+function presetDesdeFila(
+  fila: Extracto,
+  sugerencia?: SugerenciaDependencia,
+  socioId?: number | null,
+): PagoPreset {
   return {
-    socio_id: socioId !== undefined ? socioId : (fila.socio_id ?? sugerencia?.socio_id ?? null),
+    socio_id:
+      socioId !== undefined
+        ? socioId
+        : (fila.socio_id ?? sugerencia?.socio_id ?? null),
     // Si ya está conciliado en parte, se propone solo lo que falta.
-    valor: fila.estado === "parcial" && fila.valor_pendiente != null && fila.valor_pendiente > 0
-      ? fila.valor_pendiente
-      : Math.abs(fila.monto),
+    valor:
+      fila.estado === "parcial" &&
+      fila.valor_pendiente != null &&
+      fila.valor_pendiente > 0
+        ? fila.valor_pendiente
+        : Math.abs(fila.monto),
     fecha_pago: fila.fecha ?? undefined,
     // Ingresos: sin concepto supuesto, se desglosa en la ventana.
     concepto: fila.monto < 0 ? "PRESTAMO" : undefined,
@@ -503,7 +596,10 @@ function presetDesdeFila(fila: Extracto, sugerencia?: SugerenciaDependencia, soc
 }
 
 /** Registro de pago con la propuesta de la IA ya cargada, para corregirla antes de guardar. */
-function presetDesdeSugerenciaIA(s: SugerenciaIA, periodoId: number | null): PagoPreset {
+function presetDesdeSugerenciaIA(
+  s: SugerenciaIA,
+  periodoId: number | null,
+): PagoPreset {
   return {
     socio_id: s.socio_id,
     valor: Math.abs(s.monto),
@@ -554,21 +650,32 @@ function ExtractoRow({
       onClick={() => {
         // Un movimiento ya desglosado no se vuelve a registrar (duplicaba pagos):
         // se abre su desglose, desde donde se puede corregir o completar.
-        if (USA_SUPABASE && (fila.estado === "conciliado" || fila.estado === "excedido" || fila.estado === "parcial")) {
+        if (
+          USA_SUPABASE &&
+          (fila.estado === "conciliado" ||
+            fila.estado === "excedido" ||
+            fila.estado === "parcial")
+        ) {
           onVerDesglose(fila);
           return;
         }
         if (fila.estado === "conciliado" || fila.estado === "excedido") {
-          window.alert("Este movimiento ya está conciliado. No hace falta registrarlo otra vez.");
+          window.alert(
+            "Este movimiento ya está conciliado. No hace falta registrarlo otra vez.",
+          );
           return;
         }
         onRegistrarPago(presetDesdeFila(fila, sugerencia));
       }}
-      title={sugerencia && !fila.socio_id
-        ? `Registrar pago (socio sugerido: ${sugerencia.socio_nombre})`
-        : "Registrar este movimiento como pago"}
-      className={`${variante === "fila" ? "w-full h-full px-2 py-1.5" : "shrink-0 rounded-md px-2 py-1 font-semibold"} text-right tabular-nums text-xs cursor-pointer hover:bg-[var(--color-primary)]/10 transition-colors ${
-        fila.monto < 0 ? "text-[var(--color-destructive)]" : "text-[var(--color-success)]"
+      title={
+        sugerencia && !fila.socio_id
+          ? `Registrar pago (socio sugerido: ${sugerencia.socio_nombre})`
+          : "Registrar este movimiento como pago"
+      }
+      className={`${variante === "fila" ? "w-full h-full px-2 py-1.5" : "shrink-0 rounded-md px-2 py-1 font-semibold pointer-coarse:min-h-11"} text-right tabular-nums text-xs cursor-pointer hover:bg-[var(--color-primary)]/10 transition-colors ${
+        fila.monto < 0
+          ? "text-[var(--color-destructive)]"
+          : "text-[var(--color-success)]"
       }`}
     >
       {fila.monto < 0 ? "-" : "+"}
@@ -582,19 +689,39 @@ function ExtractoRow({
   const estado: EstadoExtracto =
     fila.estado ?? (fila.transaccion_id != null ? "conciliado" : "pendiente");
   const pendienteTxt =
-    fila.valor_pendiente != null ? formatCOP(Math.abs(fila.valor_pendiente)) : "";
+    fila.valor_pendiente != null
+      ? formatCOP(Math.abs(fila.valor_pendiente))
+      : "";
   const ESTADO_UI: Record<EstadoExtracto, { color: string; titulo: string }> = {
     conciliado: {
       color: "bg-[var(--color-success)]",
-      titulo: fila.estado === "conciliado" && !fila.n_transacciones ? "Conciliado en el Excel" : "Conciliado",
+      titulo:
+        fila.estado === "conciliado" && !fila.n_transacciones
+          ? "Conciliado en el Excel"
+          : "Conciliado",
     },
-    parcial: { color: "bg-[var(--color-warning)]", titulo: `Parcial — faltan ${pendienteTxt}. Clic en el monto para completar` },
-    excedido: { color: "bg-[var(--color-destructive)] ring-2 ring-[var(--color-destructive)]/30", titulo: `Excedido — hay ${pendienteTxt} unido de más. Revisar` },
-    pendiente: { color: "bg-[var(--color-destructive)]", titulo: "Pendiente — clic en el monto para registrar el pago" },
-    personal: { color: "bg-[var(--color-muted)]/50", titulo: "Personal — no es de la natillera" },
+    parcial: {
+      color: "bg-[var(--color-warning)]",
+      titulo: `Parcial — faltan ${pendienteTxt}. Clic en el monto para completar`,
+    },
+    excedido: {
+      color:
+        "bg-[var(--color-destructive)] ring-2 ring-[var(--color-destructive)]/30",
+      titulo: `Excedido — hay ${pendienteTxt} unido de más. Revisar`,
+    },
+    pendiente: {
+      color: "bg-[var(--color-destructive)]",
+      titulo: "Pendiente — clic en el monto para registrar el pago",
+    },
+    personal: {
+      color: "bg-[var(--color-muted)]/50",
+      titulo: "Personal — no es de la natillera",
+    },
     banco: {
       color: "bg-[var(--chart-2)]/60",
-      titulo: fila.categoria ? `${NOMBRE_CATEGORIA[fila.categoria]} — no lleva pago de socio` : "Del banco",
+      titulo: fila.categoria
+        ? `${NOMBRE_CATEGORIA[fila.categoria]} — no lleva pago de socio`
+        : "Del banco",
     },
   };
   const ui = ESTADO_UI[estado];
@@ -618,14 +745,22 @@ function ExtractoRow({
     return (
       <li className="py-3 space-y-1.5">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs text-[var(--color-muted)] tabular-nums">{fila.fecha ?? "—"}</span>
+          <span className="text-xs text-[var(--color-muted)] tabular-nums">
+            {fila.fecha ?? "—"}
+          </span>
           {monto}
         </div>
-        <p className="text-xs text-[var(--color-text)] break-words line-clamp-2" title={fila.descripcion ?? ""}>
+        <p
+          className="text-xs text-[var(--color-text)] break-words line-clamp-2"
+          title={fila.descripcion ?? ""}
+        >
           {fila.descripcion ?? "—"}
         </p>
         {fila.dependencia && (
-          <p className="text-[11px] text-[var(--color-muted)] tabular-nums truncate" title={fila.dependencia}>
+          <p
+            className="text-[11px] text-[var(--color-muted)] tabular-nums truncate"
+            title={fila.dependencia}
+          >
             Cta: {fila.dependencia}
           </p>
         )}
@@ -633,7 +768,11 @@ function ExtractoRow({
           <span className="min-w-0 truncate text-xs text-[var(--color-muted)]">
             {socioCell}
           </span>
-          {origen}
+          {/* En el celular no hay "title": el estado se escribe junto al punto. */}
+          <span className="flex shrink-0 items-center gap-1.5 text-[11px] text-[var(--color-muted)]">
+            {ui.titulo.split(" — ")[0]}
+            {origen}
+          </span>
         </div>
       </li>
     );
@@ -642,10 +781,16 @@ function ExtractoRow({
   return (
     <TableRow>
       <TableCell className="text-xs">{fila.fecha ?? "—"}</TableCell>
-      <TableCell className="max-w-[320px] truncate text-xs" title={fila.descripcion ?? ""}>
+      <TableCell
+        className="max-w-[320px] truncate text-xs"
+        title={fila.descripcion ?? ""}
+      >
         {fila.descripcion ?? "—"}
       </TableCell>
-      <TableCell className="text-xs tabular-nums" title={fila.dependencia ?? ""}>
+      <TableCell
+        className="text-xs tabular-nums"
+        title={fila.dependencia ?? ""}
+      >
         {fila.dependencia ?? "—"}
       </TableCell>
       <TableCell className="text-xs">{socioCell}</TableCell>

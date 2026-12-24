@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -40,6 +40,9 @@ export function AplicarMovimiento2027({
     reglas.cuota_ahorro_multiplo,
   );
   const primera = sugerencias.find((s) => s.inscrito);
+  // Al abrir, el foco pasa al panel (Escape lo cierra).
+  const panel = useRef<HTMLElement>(null);
+  useEffect(() => panel.current?.focus({ preventScroll: true }), []);
   const [socio, setSocio] = useState(primera ? String(primera.socio_id) : "");
   const [ahorro, setAhorro] = useState(
     propuesta.ahorro ? formatCOP(propuesta.ahorro) : "",
@@ -78,11 +81,14 @@ export function AplicarMovimiento2027({
   }
 
   const campo =
-    "h-9 w-full rounded-[var(--radius-default)] border border-[var(--color-border)] bg-[var(--color-surface)] px-2 text-sm";
+    "h-11 w-full rounded-[var(--radius-default)] border border-[var(--color-border)] bg-[var(--color-surface)] px-2 text-base sm:h-9 sm:text-sm";
   return (
     <section
       aria-label="Aplicar movimiento"
-      className="space-y-3 rounded-[var(--radius-card)] border-2 border-[var(--color-primary)] bg-[var(--color-surface)] p-4 shadow-[var(--shadow-card)]"
+      tabIndex={-1}
+      ref={panel}
+      onKeyDown={(e) => e.key === "Escape" && onCerrar()}
+      className="space-y-3 rounded-[var(--radius-card)] outline-none border-2 border-[var(--color-primary)] bg-[var(--color-surface)] p-4 shadow-[var(--shadow-card)]"
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
@@ -92,10 +98,7 @@ export function AplicarMovimiento2027({
           <p className="text-lg font-semibold tabular-nums">
             {formatCOP(m.monto)}
           </p>
-          <p
-            className="truncate text-xs text-[var(--color-muted)]"
-            title={m.descripcion ?? ""}
-          >
+          <p className="line-clamp-2 break-words text-xs text-[var(--color-muted)]">
             {m.descripcion ?? "Sin descripción"}
             {m.aplicado > 0 &&
               ` · ya aplicado ${formatCOP(m.aplicado)}, queda ${formatCOP(restante)}`}
@@ -104,7 +107,7 @@ export function AplicarMovimiento2027({
         <button
           onClick={onCerrar}
           aria-label="Cerrar"
-          className="rounded p-1 hover:bg-[var(--color-background)]"
+          className="-m-2 inline-flex size-11 shrink-0 items-center justify-center rounded-[var(--radius-default)] hover:bg-[var(--color-background)]"
         >
           <X className="size-4" />
         </button>
@@ -126,7 +129,7 @@ export function AplicarMovimiento2027({
                 disabled={!s.inscrito}
                 onClick={() => setSocio(String(s.socio_id))}
                 title={s.inscrito ? undefined : "No está inscrito en 2027"}
-                className={`rounded-full border px-2.5 py-1 text-left text-xs disabled:opacity-50 ${
+                className={`min-h-11 rounded-full border px-3 py-1 text-left text-xs disabled:opacity-50 sm:min-h-0 ${
                   socio === String(s.socio_id)
                     ? "border-[var(--color-primary)] bg-[var(--color-primary)]/10 font-semibold"
                     : "border-[var(--color-border)]"

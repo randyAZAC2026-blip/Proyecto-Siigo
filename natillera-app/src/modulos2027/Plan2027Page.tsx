@@ -48,7 +48,7 @@ export function Plan2027Page() {
       </div>
       <div
         role="tablist"
-        className="flex flex-wrap gap-1 border-b border-[var(--color-border)]"
+        className="-mx-4 flex gap-1 overflow-x-auto border-b border-[var(--color-border)] px-4 sm:mx-0 sm:flex-wrap sm:px-0"
       >
         {PESTANAS.map((p) => (
           <button
@@ -56,7 +56,7 @@ export function Plan2027Page() {
             role="tab"
             aria-selected={pestana === p.clave}
             onClick={() => setPestana(p.clave)}
-            className={`-mb-px border-b-2 px-3 py-2 text-sm ${
+            className={`-mb-px min-h-11 shrink-0 whitespace-nowrap border-b-2 px-3 text-sm sm:min-h-0 sm:py-2 ${
               pestana === p.clave
                 ? "border-[var(--color-primary)] font-semibold text-[var(--color-text)]"
                 : "border-transparent text-[var(--color-muted)] hover:text-[var(--color-text)]"

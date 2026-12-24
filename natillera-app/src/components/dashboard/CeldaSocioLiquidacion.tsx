@@ -2,6 +2,7 @@ import { Banknote, CheckCircle2, ReceiptText } from "lucide-react";
 import { TableCell } from "@/components/ui/table";
 import { BotonQuitarSocio } from "@/components/dashboard/RetiradosOcultos";
 import { formatCOP, formatFechaCorta } from "@/lib/natillera/format";
+import { CELDA_FIJA } from "@/components/ui/celdaFija";
 import type { Liquidacion, RubroLiquidacion } from "@/lib/dashboard/api";
 
 const NOMBRE_RUBRO: Record<RubroLiquidacion, string> = {
@@ -11,7 +12,14 @@ const NOMBRE_RUBRO: Record<RubroLiquidacion, string> = {
   intereses: "intereses pagados",
 };
 
-function BotonMarca({ activo, onClick, titulo, etiqueta, azul, children }: {
+function BotonMarca({
+  activo,
+  onClick,
+  titulo,
+  etiqueta,
+  azul,
+  children,
+}: {
   activo: boolean;
   /** Azul para "pagada"; verde para "aceptó". */
   azul?: boolean;
@@ -28,7 +36,7 @@ function BotonMarca({ activo, onClick, titulo, etiqueta, azul, children }: {
       title={titulo}
       aria-label={etiqueta}
       aria-pressed={activo}
-      className={`shrink-0 rounded p-0.5 ${
+      className={`shrink-0 rounded p-0.5 pointer-coarse:grid pointer-coarse:size-10 pointer-coarse:place-items-center ${
         activo
           ? `${azul ? "text-[#2a5d8f]" : "text-[var(--color-success)]"} hover:bg-white/50`
           : azul
@@ -60,14 +68,24 @@ export function CeldaSocioLiquidacion({
   onQuitar?: (socioId: number) => void;
 }) {
   return (
-    <TableCell className={`font-medium text-xs ${pagada ? "text-[#2a5d8f]" : aceptada ? "text-[#2e5c44]" : ""}`}>
-      <span className="flex items-center gap-1">
+    <TableCell
+      className={`${CELDA_FIJA} font-medium text-xs ${pagada ? "bg-[#dde9f6] text-[#2a5d8f]" : aceptada ? "bg-[#e3f1e7] text-[#2e5c44]" : ""}`}
+    >
+      <span className="flex flex-wrap items-center gap-1">
         {onAceptada && (
           <BotonMarca
             activo={!!aceptada}
             onClick={() => onAceptada(f.id, !aceptada)}
-            titulo={aceptada ? `Quitar la marca: ${f.nombre} no ha aceptado` : `Marcar que ${f.nombre} aceptó su liquidación`}
-            etiqueta={aceptada ? `Quitar aceptada a ${f.nombre}` : `Marcar aceptada a ${f.nombre}`}
+            titulo={
+              aceptada
+                ? `Quitar la marca: ${f.nombre} no ha aceptado`
+                : `Marcar que ${f.nombre} aceptó su liquidación`
+            }
+            etiqueta={
+              aceptada
+                ? `Quitar aceptada a ${f.nombre}`
+                : `Marcar aceptada a ${f.nombre}`
+            }
           >
             <CheckCircle2 className="size-3.5" />
           </BotonMarca>
@@ -77,8 +95,16 @@ export function CeldaSocioLiquidacion({
             activo={pagada}
             azul
             onClick={() => onPagada(f.id, !pagada)}
-            titulo={pagada ? `Quitar la marca: a ${f.nombre} no se le ha pagado` : `Marcar que a ${f.nombre} ya se le pagó la liquidación`}
-            etiqueta={pagada ? `Quitar pagada a ${f.nombre}` : `Marcar pagada a ${f.nombre}`}
+            titulo={
+              pagada
+                ? `Quitar la marca: a ${f.nombre} no se le ha pagado`
+                : `Marcar que a ${f.nombre} ya se le pagó la liquidación`
+            }
+            etiqueta={
+              pagada
+                ? `Quitar pagada a ${f.nombre}`
+                : `Marcar pagada a ${f.nombre}`
+            }
           >
             <Banknote className="size-3.5" />
           </BotonMarca>
@@ -96,13 +122,19 @@ export function CeldaSocioLiquidacion({
         ) : (
           f.nombre
         )}
-        {onQuitar && <BotonQuitarSocio nombre={f.nombre} onClick={() => onQuitar(f.id)} />}
+        {onQuitar && (
+          <BotonQuitarSocio nombre={f.nombre} onClick={() => onQuitar(f.id)} />
+        )}
       </span>
       {pagada && (
-        <span className="block text-[10px] font-semibold text-[#2a5d8f]">Liquidación pagada · {formatCOP(f.neto_a_recibir)}</span>
+        <span className="block text-[10px] font-semibold text-[#2a5d8f]">
+          Liquidación pagada · {formatCOP(f.neto_a_recibir)}
+        </span>
       )}
       {aceptada && !pagada && (
-        <span className="block text-[10px] font-normal text-[#2e5c44]">Aceptó su liquidación · {formatFechaCorta(aceptada)}</span>
+        <span className="block text-[10px] font-normal text-[#2e5c44]">
+          Aceptó su liquidación · {formatFechaCorta(aceptada)}
+        </span>
       )}
       {(f.para_la_casa ?? 0) > 0 && (
         <span

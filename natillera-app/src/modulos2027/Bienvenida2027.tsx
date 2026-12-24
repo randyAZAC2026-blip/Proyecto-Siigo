@@ -44,7 +44,7 @@ export function Bienvenida2027({
           <PartyPopper className="size-4" aria-hidden /> Natillera 2027
         </p>
         <h2 className="mt-1 text-2xl font-semibold">
-          ¡Bienvenido, {primerNombre(nombre)}!
+          ¡Te damos la bienvenida, {primerNombre(nombre)}!
         </h2>
         <p className="mt-1 max-w-xl text-sm opacity-90">
           Arrancamos un nuevo año de ahorro. Aquí verás en tiempo real cómo van
@@ -103,7 +103,10 @@ export function Bienvenida2027({
           <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-[var(--color-muted)]">
             Tu calendario
           </h3>
-          <ol className="grid grid-cols-4 gap-1.5 sm:grid-cols-6 lg:grid-cols-11">
+          <p className="mb-2 text-xs text-[var(--color-muted)]">
+            Todas las cuotas vencen el día {reglas.dia_vencimiento} de cada mes.
+          </p>
+          <ol className="grid grid-cols-6 gap-1.5 lg:grid-cols-11">
             {meses.map((m) => {
               const mio = misMeses.includes(m);
               return (
@@ -117,9 +120,6 @@ export function Bienvenida2027({
                 >
                   <span className="block text-xs font-semibold">
                     {capital(m.nombre).slice(0, 3)}
-                  </span>
-                  <span className="block text-xs text-[var(--color-muted)]">
-                    vence el {Number(m.vence.slice(8))}
                   </span>
                 </li>
               );

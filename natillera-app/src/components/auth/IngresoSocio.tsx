@@ -1,5 +1,11 @@
 import { useState, type FormEvent } from "react";
-import { AlertCircle, Landmark, LineChart, LogIn, ShieldCheck } from "lucide-react";
+import {
+  AlertCircle,
+  Landmark,
+  LineChart,
+  LogIn,
+  ShieldCheck,
+} from "lucide-react";
 import { Marca } from "@/components/layout/Marca";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -13,19 +19,24 @@ export function IngresoSocio() {
   const [pin, setPin] = useState("");
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Los socios entran con cédula (teclado numérico); la administración puede entrar con correo.
+  const [conCorreo, setConCorreo] = useState(false);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
     const texto = cedula.trim();
     const esCorreo = texto.includes("@");
-    if (!esCorreo && limpiarCedula(texto).length < 3) return setError("Escribe tu número de cédula o tu correo.");
+    if (!esCorreo && limpiarCedula(texto).length < 3)
+      return setError("Escribe tu número de cédula o tu correo.");
     if (!/^\d{6}$/.test(pin.trim())) return setError("El PIN tiene 6 dígitos.");
     setEnviando(true);
     try {
       await entrar(texto, pin);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
+      setPin("");
+      document.getElementById("pin")?.focus();
       setEnviando(false);
     }
   }
@@ -48,9 +59,18 @@ export function IngresoSocio() {
           </h2>
           <ul className="mt-8 space-y-4 text-sm">
             {[
-              { Icon: ShieldCheck, t: "Acceso solo para tesorería, con permisos en la base de datos." },
-              { Icon: Landmark, t: "Cada pago cruzado contra el extracto de Bancolombia." },
-              { Icon: LineChart, t: "Ahorro, préstamos y rendimientos del ciclo en un solo panel." },
+              {
+                Icon: ShieldCheck,
+                t: "Acceso solo para tesorería, con permisos en la base de datos.",
+              },
+              {
+                Icon: Landmark,
+                t: "Cada pago cruzado contra el extracto de Bancolombia.",
+              },
+              {
+                Icon: LineChart,
+                t: "Ahorro, préstamos y rendimientos del ciclo en un solo panel.",
+              },
             ].map(({ Icon, t }) => (
               <li key={t} className="flex items-start gap-3">
                 <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white/8 text-[var(--sidebar-accent)]">
@@ -61,61 +81,91 @@ export function IngresoSocio() {
             ))}
           </ul>
         </div>
-        <p className="relative text-xs text-[var(--sidebar-muted)]">© {new Date().getFullYear()} Natillera · Tesorería</p>
+        <p className="relative text-xs text-[var(--sidebar-muted)]">
+          © {new Date().getFullYear()} Natillera · Tesorería
+        </p>
       </aside>
 
-      <div className="flex items-center justify-center px-4 py-10">
-      <div className="w-full max-w-sm space-y-6">
-        <div className="space-y-2 text-center lg:text-left">
-          <div className="flex justify-center lg:hidden">
-            <Marca />
+      <div className="flex items-start justify-center px-4 pt-8 pb-10 sm:items-center sm:py-10">
+        <div className="w-full max-w-sm space-y-6">
+          <div className="space-y-2 text-center lg:text-left">
+            <div className="flex justify-center lg:hidden">
+              <Marca />
+            </div>
+            <h1 className="text-2xl font-semibold tracking-tight text-[var(--color-text)]">
+              Iniciar sesión
+            </h1>
+            <p className="text-sm text-[var(--color-muted)]">
+              Entra con tu cédula (o correo) y tu PIN.
+            </p>
           </div>
-          <h1 className="text-2xl font-semibold tracking-tight text-[var(--color-text)]">Iniciar sesión</h1>
-          <p className="text-sm text-[var(--color-muted)]">Entra con tu cédula (o correo) y tu PIN.</p>
+          <Card className="rounded-[var(--radius-card)] border-[var(--color-border)] shadow-[var(--shadow-card)]">
+            <CardContent className="pt-6">
+              <form onSubmit={onSubmit} className="space-y-4" noValidate>
+                <div className="space-y-1.5">
+                  <Label htmlFor="cedula">Cédula o correo</Label>
+                  <Input
+                    id="cedula"
+                    autoComplete="username"
+                    inputMode={conCorreo ? "email" : "numeric"}
+                    enterKeyHint="next"
+                    value={cedula}
+                    onChange={(e) => setCedula(e.target.value)}
+                    placeholder={
+                      conCorreo ? "tu@correo.com" : "Cédula sin puntos"
+                    }
+                    className="h-11 text-base"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setConCorreo((c) => !c)}
+                    className="min-h-11 text-xs text-[var(--color-primary)]"
+                  >
+                    {conCorreo
+                      ? "Entrar con cédula"
+                      : "¿Entras con correo? Toca aquí"}
+                  </button>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="pin">PIN</Label>
+                  <Input
+                    id="pin"
+                    type="password"
+                    inputMode="numeric"
+                    enterKeyHint="go"
+                    aria-invalid={!!error}
+                    autoComplete="current-password"
+                    maxLength={6}
+                    value={pin}
+                    onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))}
+                    placeholder="6 dígitos"
+                    className="h-11 text-base tracking-[0.4em]"
+                  />
+                </div>
+                {error && (
+                  <p
+                    role="alert"
+                    className="flex items-start gap-2 text-sm text-[var(--color-destructive)]"
+                  >
+                    <AlertCircle className="size-4 shrink-0 mt-0.5" />
+                    {error}
+                  </p>
+                )}
+                <Button
+                  type="submit"
+                  className="w-full h-11"
+                  disabled={enviando}
+                >
+                  <LogIn className="size-4" />
+                  {enviando ? "Entrando…" : "Entrar"}
+                </Button>
+              </form>
+            </CardContent>
+          </Card>
+          <p className="text-center text-xs text-[var(--color-muted)] lg:text-left">
+            ¿Olvidaste el PIN? Pídele uno nuevo a la administración.
+          </p>
         </div>
-        <Card className="rounded-[var(--radius-card)] border-[var(--color-border)] shadow-[var(--shadow-card)]">
-          <CardContent className="pt-6">
-            <form onSubmit={onSubmit} className="space-y-4" noValidate>
-              <div className="space-y-1.5">
-                <Label htmlFor="cedula">Cédula o correo</Label>
-                <Input
-                  id="cedula"
-                  autoComplete="username"
-                  value={cedula}
-                  onChange={(e) => setCedula(e.target.value)}
-                  placeholder="Cédula sin puntos, o tu correo"
-                  className="h-11 text-base"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="pin">PIN</Label>
-                <Input
-                  id="pin"
-                  type="password"
-                  inputMode="numeric"
-                  autoComplete="current-password"
-                  maxLength={6}
-                  value={pin}
-                  onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))}
-                  placeholder="6 dígitos"
-                  className="h-11 text-base tracking-[0.4em]"
-                />
-              </div>
-              {error && (
-                <p role="alert" className="flex items-start gap-2 text-sm text-[var(--color-destructive)]">
-                  <AlertCircle className="size-4 shrink-0 mt-0.5" />
-                  {error}
-                </p>
-              )}
-              <Button type="submit" className="w-full h-11" disabled={enviando}>
-                <LogIn className="size-4" />
-                {enviando ? "Entrando…" : "Entrar"}
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
-        <p className="text-center text-xs text-[var(--color-muted)] lg:text-left">¿Olvidaste el PIN? Pídele uno nuevo a la administración.</p>
-      </div>
       </div>
     </div>
   );

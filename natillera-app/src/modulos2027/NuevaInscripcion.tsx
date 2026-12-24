@@ -73,7 +73,7 @@ export function NuevaInscripcion({
   }
 
   const campo =
-    "h-9 w-full rounded-[var(--radius-default)] border border-[var(--color-border)] bg-[var(--color-surface)] px-2 text-sm";
+    "h-11 w-full rounded-[var(--radius-default)] border border-[var(--color-border)] bg-[var(--color-surface)] px-2 text-base sm:h-9 sm:text-sm";
   return (
     <form
       onSubmit={guardar}
@@ -111,12 +111,17 @@ export function NuevaInscripcion({
             value={cedula}
             onChange={(e) => setCedula(e.target.value)}
             aria-label="Cédula"
+            inputMode="numeric"
+            autoComplete="off"
           />
           <Input
             placeholder="Celular"
             value={telefono}
             onChange={(e) => setTelefono(e.target.value)}
             aria-label="Celular"
+            type="tel"
+            inputMode="tel"
+            autoComplete="tel"
           />
         </div>
       )}

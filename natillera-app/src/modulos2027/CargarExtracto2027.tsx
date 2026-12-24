@@ -98,8 +98,8 @@ export function CargarExtracto2027({
       {filas.length > 0 && (
         <div className="space-y-2 rounded-[var(--radius-default)] bg-[var(--color-background)] p-3 text-sm">
           <p>
-            <span className="font-medium">{archivo}</span>: {aGuardar.length}{" "}
-            movimientos · {ingresos.length} ingresos por{" "}
+            <span className="font-medium break-all">{archivo}</span>:{" "}
+            {aGuardar.length} movimientos · {ingresos.length} ingresos por{" "}
             {formatCOP(ingresos.reduce((s, f) => s + f.monto, 0))} ·{" "}
             {egresos.length} egresos por{" "}
             {formatCOP(-egresos.reduce((s, f) => s + f.monto, 0))}
@@ -108,7 +108,7 @@ export function CargarExtracto2027({
             <label className="flex items-start gap-2 text-xs text-[var(--color-muted)]">
               <input
                 type="checkbox"
-                className="mt-0.5"
+                className="mt-0.5 size-5 shrink-0"
                 checked={incluirAnteriores}
                 onChange={(e) => setIncluirAnteriores(e.target.checked)}
               />

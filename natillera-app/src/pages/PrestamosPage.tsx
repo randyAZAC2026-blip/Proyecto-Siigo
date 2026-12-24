@@ -9,7 +9,13 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+} from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import {
@@ -21,21 +27,46 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { formatCOP } from "@/lib/natillera/format";
-import { api, type Deudor, type MatrizPrestamos, type Socio } from "@/lib/dashboard/api";
+import {
+  api,
+  type Deudor,
+  type MatrizPrestamos,
+  type Socio,
+} from "@/lib/dashboard/api";
 import { useApi } from "@/lib/dashboard/useApi";
 import { USA_SUPABASE } from "@/lib/dashboard/api";
 import { DetalladoPrestamosButton } from "@/components/dashboard/DetalladoPrestamosButton";
-import { DetallePrestamosSocio, type FilaSocio, type PrestamoDetalle } from "@/components/prestamos/DetallePrestamosSocio";
-import { CorregirMontoPrestamoModal, type PrestamoACorregir } from "@/components/prestamos/CorregirMontoPrestamoModal";
-import { PrestamosOcultosAviso, type SocioOculto } from "@/components/prestamos/PrestamosOcultosAviso";
-import { BotonQuitarSocio, RetiradosOcultos } from "@/components/dashboard/RetiradosOcultos";
+import {
+  DetallePrestamosSocio,
+  type FilaSocio,
+  type PrestamoDetalle,
+} from "@/components/prestamos/DetallePrestamosSocio";
+import {
+  CorregirMontoPrestamoModal,
+  type PrestamoACorregir,
+} from "@/components/prestamos/CorregirMontoPrestamoModal";
+import {
+  PrestamosOcultosAviso,
+  type SocioOculto,
+} from "@/components/prestamos/PrestamosOcultosAviso";
+import {
+  BotonQuitarSocio,
+  RetiradosOcultos,
+} from "@/components/dashboard/RetiradosOcultos";
+import { AvisoErrorSocio } from "@/components/socio/AvisoErrorSocio";
 import { QuitarSocioModal } from "@/components/dashboard/QuitarSocioModal";
 
 type Orden = "saldo_desc" | "nombre";
 
 // modoSocio: "Mis préstamos" del socio que entró. RLS ya le devuelve solo sus filas;
 // aquí se ocultan los controles pensados para revisar a todo el grupo.
-export function PrestamosPage({ onVolver, modoSocio = false }: { onVolver?: () => void; modoSocio?: boolean }) {
+export function PrestamosPage({
+  onVolver,
+  modoSocio = false,
+}: {
+  onVolver?: () => void;
+  modoSocio?: boolean;
+}) {
   // El admin también trae los préstamos escondidos (para poder verlos y volver a mostrarlos).
   const deudoresQ = useApi(() => api.deudores(!modoSocio), [modoSocio]);
   const matrizQ = useApi(() => api.matrizPrestamos(!modoSocio), [modoSocio]);
@@ -48,14 +79,25 @@ export function PrestamosPage({ onVolver, modoSocio = false }: { onVolver?: () =
   const [orden, setOrden] = useState<Orden>("saldo_desc");
   const [abiertos, setAbiertos] = useState<Set<number>>(new Set());
   // Retirados: ocultos salvo que se pidan; se puede quitar a un socio desde su nombre.
-  const sociosQ = useApi(() => (modoSocio ? Promise.resolve([] as Socio[]) : api.socios()), [modoSocio]);
+  const sociosQ = useApi(
+    () => (modoSocio ? Promise.resolve([] as Socio[]) : api.socios()),
+    [modoSocio],
+  );
   const [verRetirados, setVerRetirados] = useState(false);
   const [aQuitar, setAQuitar] = useState<Socio | null>(null);
   const retirados = useMemo(
-    () => new Set((sociosQ.data ?? []).filter((x) => x.estado === "inactivo").map((x) => x.id)),
+    () =>
+      new Set(
+        (sociosQ.data ?? [])
+          .filter((x) => x.estado === "inactivo")
+          .map((x) => x.id),
+      ),
     [sociosQ.data],
   );
-  const quitar = modoSocio ? undefined : (id: number) => setAQuitar(sociosQ.data?.find((x) => x.id === id) ?? null);
+  const quitar = modoSocio
+    ? undefined
+    : (id: number) =>
+        setAQuitar(sociosQ.data?.find((x) => x.id === id) ?? null);
 
   const loading = deudoresQ.loading || matrizQ.loading;
   const error = deudoresQ.error || matrizQ.error || errorOcultar;
@@ -112,15 +154,35 @@ export function PrestamosPage({ onVolver, modoSocio = false }: { onVolver?: () =
     return Array.from(porSocio.values());
   }, [deudoresQ.data]);
   const filas = useMemo(
-    () => todas.filter((f) => (verRetirados || !retirados.has(f.socio_id)) && (verOcultos || !f.oculto)),
+    () =>
+      todas.filter(
+        (f) =>
+          (verRetirados || !retirados.has(f.socio_id)) &&
+          (verOcultos || !f.oculto),
+      ),
     [todas, verRetirados, retirados, verOcultos],
   );
   const sociosOcultos: SocioOculto[] = todas
     .filter((f) => f.oculto)
-    .map((f) => ({ socio_id: f.socio_id, socio: f.socio, prestamos: f.prestamos.length, saldo: f.saldo }));
+    .map((f) => ({
+      socio_id: f.socio_id,
+      socio: f.socio,
+      prestamos: f.prestamos.length,
+      saldo: f.saldo,
+    }));
 
-  async function cambiarOculto(socioId: number, nombre: string, oculto: boolean) {
-    if (oculto && !confirm(`¿Esconder los préstamos de ${nombre}? No se verán ni se contarán en ninguna parte hasta que los vuelvas a mostrar.`)) return;
+  async function cambiarOculto(
+    socioId: number,
+    nombre: string,
+    oculto: boolean,
+  ) {
+    if (
+      oculto &&
+      !confirm(
+        `¿Esconder los préstamos de ${nombre}? No se verán ni se contarán en ninguna parte hasta que los vuelvas a mostrar.`,
+      )
+    )
+      return;
     setOcultando(true);
     setErrorOcultar(null);
     try {
@@ -143,7 +205,9 @@ export function PrestamosPage({ onVolver, modoSocio = false }: { onVolver?: () =
             abonado: p.monto_prestado - p.saldo,
             fecha_desembolso: p.fecha_desembolso,
           }),
-        onOcultar: (fila: FilaSocio) => !ocultando && void cambiarOculto(fila.socio_id, fila.socio, !fila.oculto),
+        onOcultar: (fila: FilaSocio) =>
+          !ocultando &&
+          void cambiarOculto(fila.socio_id, fila.socio, !fila.oculto),
       };
   const filasRetirados = todas.filter((f) => retirados.has(f.socio_id));
 
@@ -161,20 +225,22 @@ export function PrestamosPage({ onVolver, modoSocio = false }: { onVolver?: () =
   // Los totales nunca cuentan lo escondido, aunque se esté viendo.
   const tot = useMemo(
     () =>
-      filas.filter((f) => !f.oculto).reduce(
-        (a, f) => ({
-          total_prestado: a.total_prestado + f.monto_prestado,
-          saldo_capital: a.saldo_capital + f.saldo,
-          intereses_cobrados: a.intereses_cobrados + f.intereses_pagados,
-          activos: a.activos + (f.estado !== "cancelado" ? 1 : 0),
-        }),
-        {
-          total_prestado: 0,
-          saldo_capital: 0,
-          intereses_cobrados: 0,
-          activos: 0,
-        },
-      ),
+      filas
+        .filter((f) => !f.oculto)
+        .reduce(
+          (a, f) => ({
+            total_prestado: a.total_prestado + f.monto_prestado,
+            saldo_capital: a.saldo_capital + f.saldo,
+            intereses_cobrados: a.intereses_cobrados + f.intereses_pagados,
+            activos: a.activos + (f.estado !== "cancelado" ? 1 : 0),
+          }),
+          {
+            total_prestado: 0,
+            saldo_capital: 0,
+            intereses_cobrados: 0,
+            activos: 0,
+          },
+        ),
     [filas],
   );
 
@@ -182,7 +248,9 @@ export function PrestamosPage({ onVolver, modoSocio = false }: { onVolver?: () =
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold text-[var(--color-text)]">{modoSocio ? "Mis préstamos" : "Préstamos"}</h1>
+          <h1 className="text-2xl font-semibold text-[var(--color-text)]">
+            {modoSocio ? "Mis préstamos" : "Préstamos"}
+          </h1>
           <p className="text-sm text-[var(--color-muted)] mt-1">
             {modoSocio
               ? "Lo que te han prestado, lo que has abonado y lo que te falta."
@@ -191,7 +259,12 @@ export function PrestamosPage({ onVolver, modoSocio = false }: { onVolver?: () =
         </div>
         <div className="flex flex-wrap items-start gap-2">
           {USA_SUPABASE && !modoSocio && <DetalladoPrestamosButton />}
-          <Button variant="outline" size="sm" onClick={reload} disabled={loading}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={reload}
+            disabled={loading}
+          >
             <RefreshCw className={`size-4 ${loading ? "animate-spin" : ""}`} />
             Actualizar
           </Button>
@@ -203,38 +276,48 @@ export function PrestamosPage({ onVolver, modoSocio = false }: { onVolver?: () =
         </div>
       </div>
 
-      {error && (
+      {error && modoSocio && <AvisoErrorSocio onReintentar={reload} />}
+      {error && !modoSocio && (
         <div className="flex items-start gap-2 rounded-md border border-[var(--color-destructive)]/40 bg-[var(--color-destructive)]/5 p-3">
           <AlertCircle className="size-4 text-[var(--color-destructive)] shrink-0 mt-0.5" />
           <p className="text-sm text-[var(--color-destructive)]">{error}</p>
         </div>
       )}
 
-      <div className={`grid gap-3 grid-cols-2 ${modoSocio ? "sm:grid-cols-4" : "sm:grid-cols-5"}`}>
-        <MiniTile label="Total prestado" value={formatCOP(tot.total_prestado)} color="var(--color-muted)" />
-        <MiniTile
-          label="Abonado a capital"
-          value={formatCOP(tot.total_prestado - tot.saldo_capital)}
-          color="var(--color-primary)"
-        />
-        <MiniTile
-          label="Deben hoy (después de abonos)"
-          value={formatCOP(tot.saldo_capital)}
-          color="var(--color-warning)"
-        />
-        <MiniTile
-          label="Intereses cobrados"
-          value={formatCOP(tot.intereses_cobrados)}
-          color="var(--color-success)"
-        />
-        {!modoSocio && (
+      {/* Sin datos no se pintan totales en $ 0: parecería que no se debe nada. */}
+      {deudoresQ.data && (
+        <div
+          className={`grid gap-3 grid-cols-2 ${modoSocio ? "sm:grid-cols-4" : "sm:grid-cols-5"}`}
+        >
           <MiniTile
-            label="Socios con préstamo"
-            value={String(tot.activos)}
+            label="Total prestado"
+            value={formatCOP(tot.total_prestado)}
+            color="var(--color-muted)"
+          />
+          <MiniTile
+            label="Abonado a capital"
+            value={formatCOP(tot.total_prestado - tot.saldo_capital)}
             color="var(--color-primary)"
           />
-        )}
-      </div>
+          <MiniTile
+            label={modoSocio ? "Debo hoy" : "Deben hoy (después de abonos)"}
+            value={formatCOP(tot.saldo_capital)}
+            color="var(--color-warning)"
+          />
+          <MiniTile
+            label={modoSocio ? "Intereses que he pagado" : "Intereses cobrados"}
+            value={formatCOP(tot.intereses_cobrados)}
+            color="var(--color-success)"
+          />
+          {!modoSocio && (
+            <MiniTile
+              label="Socios con préstamo"
+              value={String(tot.activos)}
+              color="var(--color-primary)"
+            />
+          )}
+        </div>
+      )}
 
       {loading && !deudoresQ.data && (
         <Skeleton className="h-96 rounded-[var(--radius-card)]" />
@@ -249,7 +332,10 @@ export function PrestamosPage({ onVolver, modoSocio = false }: { onVolver?: () =
               ) : (
                 <>
                   Socios con préstamo ({filtradas.length}
-                  {filtradas.length !== filas.length ? ` de ${filas.length}` : ""})
+                  {filtradas.length !== filas.length
+                    ? ` de ${filas.length}`
+                    : ""}
+                  )
                 </>
               )}
             </CardTitle>
@@ -266,7 +352,13 @@ export function PrestamosPage({ onVolver, modoSocio = false }: { onVolver?: () =
                 ver={verOcultos}
                 onVer={setVerOcultos}
                 ocupado={ocultando}
-                onMostrar={(id) => void cambiarOculto(id, sociosOcultos.find((x) => x.socio_id === id)?.socio ?? "", false)}
+                onMostrar={(id) =>
+                  void cambiarOculto(
+                    id,
+                    sociosOcultos.find((x) => x.socio_id === id)?.socio ?? "",
+                    false,
+                  )
+                }
               />
             )}
             {!modoSocio && (
@@ -274,10 +366,19 @@ export function PrestamosPage({ onVolver, modoSocio = false }: { onVolver?: () =
                 n={filasRetirados.length}
                 ver={verRetirados}
                 onCambio={setVerRetirados}
-                porCobrar={verRetirados ? 0 : filasRetirados.reduce((t, f) => t + Math.max(0, f.saldo), 0)}
+                porCobrar={
+                  verRetirados
+                    ? 0
+                    : filasRetirados.reduce(
+                        (t, f) => t + Math.max(0, f.saldo),
+                        0,
+                      )
+                }
               />
             )}
-            <div className={`flex flex-wrap gap-2 items-center ${modoSocio ? "hidden" : ""}`}>
+            <div
+              className={`flex flex-wrap gap-2 items-center ${modoSocio ? "hidden" : ""}`}
+            >
               <div className="relative flex-1 min-w-[200px]">
                 <Search className="absolute left-2 top-1/2 -translate-y-1/2 size-4 text-[var(--color-muted)]" />
                 <Input
@@ -357,12 +458,15 @@ export function PrestamosPage({ onVolver, modoSocio = false }: { onVolver?: () =
                 ))}
                 {filtradas.length === 0 && (
                   <TableRow>
-                    <TableCell colSpan={8} className="text-center text-sm text-[var(--color-muted)]">
+                    <TableCell
+                      colSpan={8}
+                      className="text-center text-sm text-[var(--color-muted)]"
+                    >
                       {busqueda
                         ? "No hay socios con préstamo que coincidan con la búsqueda."
                         : modoSocio
-                      ? "No tienes préstamos registrados."
-                      : "No hay socios con préstamos registrados."}
+                          ? "No tienes préstamos registrados."
+                          : "No hay socios con préstamos registrados."}
                     </TableCell>
                   </TableRow>
                 )}
@@ -371,7 +475,11 @@ export function PrestamosPage({ onVolver, modoSocio = false }: { onVolver?: () =
           </CardContent>
         </Card>
       )}
-      <CorregirMontoPrestamoModal prestamo={aCorregir} onClose={() => setACorregir(null)} onHecho={reload} />
+      <CorregirMontoPrestamoModal
+        prestamo={aCorregir}
+        onClose={() => setACorregir(null)}
+        onHecho={reload}
+      />
       <QuitarSocioModal
         conservarAhorro
         socio={aQuitar}
@@ -385,14 +493,25 @@ export function PrestamosPage({ onVolver, modoSocio = false }: { onVolver?: () =
   );
 }
 
-function MiniTile({ label, value, color }: { label: string; value: string; color: string }) {
+function MiniTile({
+  label,
+  value,
+  color,
+}: {
+  label: string;
+  value: string;
+  color: string;
+}) {
   return (
-    <Card className="rounded-[var(--radius-card)] border-[var(--color-border)]">
+    <Card className="gap-0 rounded-[var(--radius-card)] border-[var(--color-border)] py-0">
       <CardContent className="py-3">
-        <div className="text-[10px] uppercase tracking-wide text-[var(--color-muted)]">
+        <div className="text-[11px] uppercase tracking-wide text-[var(--color-muted)]">
           {label}
         </div>
-        <div className="text-lg font-semibold tabular-nums mt-1" style={{ color }}>
+        <div
+          className="text-lg font-semibold tabular-nums mt-1"
+          style={{ color }}
+        >
           {value}
         </div>
       </CardContent>
@@ -402,14 +521,30 @@ function MiniTile({ label, value, color }: { label: string; value: string; color
 
 function badgeEstado(estado: FilaSocio["estado"]) {
   return estado === "activo"
-    ? { label: "Activo", clase: "bg-[var(--color-warning)]/15 text-[var(--color-warning)]" }
-    : { label: "Cancelado", clase: "bg-[var(--color-muted)]/20 text-[var(--color-muted)]" };
+    ? {
+        label: "Activo",
+        clase: "bg-[var(--color-warning)]/15 text-[var(--color-warning)]",
+      }
+    : {
+        label: "Cancelado",
+        clase: "bg-[var(--color-muted)]/20 text-[var(--color-muted)]",
+      };
 }
 
-function Dato({ label, valor, clase = "" }: { label: string; valor: string; clase?: string }) {
+function Dato({
+  label,
+  valor,
+  clase = "",
+}: {
+  label: string;
+  valor: string;
+  clase?: string;
+}) {
   return (
     <div className="min-w-0">
-      <div className="text-[10px] uppercase tracking-wide text-[var(--color-muted)]">{label}</div>
+      <div className="text-[10px] uppercase tracking-wide text-[var(--color-muted)]">
+        {label}
+      </div>
       <div className={`text-xs tabular-nums ${clase}`}>{valor}</div>
     </div>
   );
@@ -450,19 +585,36 @@ function TarjetaSocio({
               <ChevronRight className="mt-0.5 size-4 shrink-0 text-[var(--color-muted)]" />
             )}
             {fila.socio}
-            {fila.oculto && <EyeOff className="mt-0.5 size-3.5 shrink-0 text-[var(--color-warning)]" aria-label="escondido" />}
+            {fila.oculto && (
+              <EyeOff
+                className="mt-0.5 size-3.5 shrink-0 text-[var(--color-warning)]"
+                aria-label="escondido"
+              />
+            )}
           </span>
-          <Badge variant="secondary" className={`shrink-0 ${estadoBadge.clase}`}>
+          <Badge
+            variant="secondary"
+            className={`shrink-0 ${estadoBadge.clase}`}
+          >
             {estadoBadge.label}
           </Badge>
         </div>
         <div className="grid grid-cols-3 gap-2">
-          <Dato label="Debe hoy" valor={formatCOP(fila.saldo)} clase="font-semibold text-[var(--color-warning)]" />
+          <Dato
+            label="Debe hoy"
+            valor={formatCOP(fila.saldo)}
+            clase="font-semibold text-[var(--color-warning)]"
+          />
           <Dato label="Prestado" valor={formatCOP(fila.monto_prestado)} />
-          <Dato label="Abonado" valor={formatCOP(fila.monto_prestado - fila.saldo)} clase="text-[var(--color-primary)]" />
+          <Dato
+            label="Abonado"
+            valor={formatCOP(fila.monto_prestado - fila.saldo)}
+            clase="text-[var(--color-primary)]"
+          />
         </div>
         <div className="text-[11px] text-[var(--color-muted)]">
-          {fila.prestamos.length} {fila.prestamos.length === 1 ? "préstamo" : "préstamos"}
+          {fila.prestamos.length}{" "}
+          {fila.prestamos.length === 1 ? "préstamo" : "préstamos"}
         </div>
       </button>
       {abierto && (
@@ -509,7 +661,10 @@ function FilaExpansible({
 
   return (
     <>
-      <TableRow className="cursor-pointer hover:bg-[var(--color-primary)]/5" onClick={onToggle}>
+      <TableRow
+        className="cursor-pointer hover:bg-[var(--color-primary)]/5"
+        onClick={onToggle}
+      >
         <TableCell className="w-8">
           {abierto ? (
             <ChevronDown className="size-4 text-[var(--color-muted)]" />
@@ -520,11 +675,23 @@ function FilaExpansible({
         <TableCell className="font-medium text-xs">
           <span className="flex items-center gap-1">
             {fila.socio}
-            {fila.oculto && <EyeOff className="size-3.5 shrink-0 text-[var(--color-warning)]" aria-label="escondido" />}
-            {onQuitar && <BotonQuitarSocio nombre={fila.socio} onClick={() => onQuitar(fila.socio_id)} />}
+            {fila.oculto && (
+              <EyeOff
+                className="size-3.5 shrink-0 text-[var(--color-warning)]"
+                aria-label="escondido"
+              />
+            )}
+            {onQuitar && (
+              <BotonQuitarSocio
+                nombre={fila.socio}
+                onClick={() => onQuitar(fila.socio_id)}
+              />
+            )}
           </span>
         </TableCell>
-        <TableCell className="text-center text-xs">{fila.prestamos.length}</TableCell>
+        <TableCell className="text-center text-xs">
+          {fila.prestamos.length}
+        </TableCell>
         <TableCell className="text-right tabular-nums text-xs">
           {formatCOP(fila.monto_prestado)}
         </TableCell>
@@ -547,11 +714,11 @@ function FilaExpansible({
         <TableRow>
           <TableCell colSpan={8} className="bg-[var(--color-primary)]/5 p-4">
             <DetallePrestamosSocio
-            fila={fila}
-            matriz={matriz}
-            onCorregir={onCorregir && ((p) => onCorregir(fila, p))}
-            onOcultar={onOcultar}
-          />
+              fila={fila}
+              matriz={matriz}
+              onCorregir={onCorregir && ((p) => onCorregir(fila, p))}
+              onOcultar={onOcultar}
+            />
           </TableCell>
         </TableRow>
       )}

@@ -43,7 +43,8 @@
   --sidebar-accent: #6fd3a0;
 
   /* Tarjetas */
-  --shadow-card: 0 1px 2px rgba(15, 42, 32, 0.04), 0 2px 6px rgba(15, 42, 32, 0.05);
+  --shadow-card:
+    0 1px 2px rgba(15, 42, 32, 0.04), 0 2px 6px rgba(15, 42, 32, 0.05);
 
   /* Gráficas. Paleta categórica validada (validate_palette.js, superficie #fff):
      verde (ahorro) · azul · naranja · violeta. Pasa todas las pruebas de CVD. */
@@ -295,5 +296,14 @@ body {
     border: none !important;
     box-shadow: none !important;
     padding: 0 !important;
+  }
+}
+
+/* Celular/tablet: iOS hace zoom en campos con letra menor de 16 px. */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+  select,
+  textarea {
+    font-size: 16px;
   }
 }

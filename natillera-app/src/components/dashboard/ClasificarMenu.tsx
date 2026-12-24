@@ -1,7 +1,12 @@
 import { useState, type ReactNode } from "react";
 import { DropdownMenu } from "radix-ui";
 import { Check, X } from "lucide-react";
-import { api, NOMBRE_CATEGORIA, type CategoriaBanco, type Extracto } from "@/lib/dashboard/api";
+import {
+  api,
+  NOMBRE_CATEGORIA,
+  type CategoriaBanco,
+  type Extracto,
+} from "@/lib/dashboard/api";
 
 /**
  * Menú del punto de estado: clasifica el movimiento como personal, gasto o
@@ -28,7 +33,9 @@ export function ClasificarMenu({
       onCambio();
     } catch (e) {
       // El menú ya se cerró: el aviso tiene que verse igual.
-      window.alert(`No se pudo clasificar: ${e instanceof Error ? e.message : String(e)}`);
+      window.alert(
+        `No se pudo clasificar: ${e instanceof Error ? e.message : String(e)}`,
+      );
     } finally {
       setGuardando(false);
     }
@@ -44,7 +51,7 @@ export function ClasificarMenu({
       <DropdownMenu.Trigger asChild disabled={guardando}>
         <button
           type="button"
-          className="inline-grid size-6 place-items-center rounded-full hover:bg-[var(--color-primary)]/10 focus-visible:outline-2 focus-visible:outline-[var(--color-primary)]"
+          className="inline-grid size-6 pointer-coarse:size-11 place-items-center rounded-full hover:bg-[var(--color-primary)]/10 focus-visible:outline-2 focus-visible:outline-[var(--color-primary)]"
           aria-label="Clasificar movimiento"
         >
           {children}
@@ -60,15 +67,25 @@ export function ClasificarMenu({
             No es pago de un socio:
           </DropdownMenu.Label>
           {(Object.keys(NOMBRE_CATEGORIA) as CategoriaBanco[]).map((c) => (
-            <DropdownMenu.Item key={c} className={item} onSelect={() => void poner(c)}>
-              <Check className={`size-3.5 ${actual === c ? "opacity-100" : "opacity-0"}`} aria-hidden />
+            <DropdownMenu.Item
+              key={c}
+              className={item}
+              onSelect={() => void poner(c)}
+            >
+              <Check
+                className={`size-3.5 ${actual === c ? "opacity-100" : "opacity-0"}`}
+                aria-hidden
+              />
               {NOMBRE_CATEGORIA[c]}
             </DropdownMenu.Item>
           ))}
           {actual && (
             <>
               <DropdownMenu.Separator className="my-1 h-px bg-[var(--color-border)]" />
-              <DropdownMenu.Item className={item} onSelect={() => void poner(null)}>
+              <DropdownMenu.Item
+                className={item}
+                onSelect={() => void poner(null)}
+              >
                 <X className="size-3.5" aria-hidden />
                 Quitar clasificación
               </DropdownMenu.Item>
