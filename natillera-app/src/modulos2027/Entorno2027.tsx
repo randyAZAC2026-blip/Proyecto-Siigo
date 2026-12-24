@@ -11,13 +11,19 @@ import { NuevaInscripcion } from "@/modulos2027/NuevaInscripcion";
 import { Reglas2027 } from "@/modulos2027/Reglas2027";
 import { RegistrarPago2027 } from "@/modulos2027/RegistrarPago2027";
 import { Banco2027 } from "@/modulos2027/Banco2027";
+import { VistaPreviaBienvenida } from "@/modulos2027/VistaPreviaBienvenida";
 import {
   cuentasOrigen,
   movimientos,
   nombresSocios,
 } from "@/modulos2027/banco2027";
 
-export type Pestana2027 = "reglas" | "socios" | "banco" | "aportes";
+export type Pestana2027 =
+  | "bienvenida"
+  | "reglas"
+  | "socios"
+  | "banco"
+  | "aportes";
 
 /** Fase 1 de 2027 (esquema natillera2027): reglas, socios inscritos, banco y aportes. */
 export function Entorno2027({ pestana }: { pestana: Pestana2027 }) {
@@ -59,6 +65,14 @@ export function Entorno2027({ pestana }: { pestana: Pestana2027 }) {
   const { reglas, meses } = ciclo.data;
 
   if (pestana === "reglas") return <Reglas2027 {...ciclo.data} />;
+  if (pestana === "bienvenida")
+    return (
+      <VistaPreviaBienvenida
+        socios={estado.data}
+        reglas={reglas}
+        meses={meses}
+      />
+    );
 
   if (pestana === "socios") {
     const inscritos = new Set(estado.data.map((e) => e.socio_id));

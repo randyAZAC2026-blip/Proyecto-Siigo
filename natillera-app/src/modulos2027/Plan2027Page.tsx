@@ -5,6 +5,7 @@ import { Entorno2027, type Pestana2027 } from "@/modulos2027/Entorno2027";
 
 const PESTANAS: { clave: Pestana2027 | "plan"; nombre: string }[] = [
   { clave: "plan", nombre: "Plan" },
+  { clave: "bienvenida", nombre: "Bienvenida" },
   { clave: "reglas", nombre: "Reglas del ciclo" },
   { clave: "socios", nombre: "Socios 2027" },
   { clave: "banco", nombre: "Banco" },

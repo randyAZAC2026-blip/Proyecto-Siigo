@@ -4,6 +4,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/dashboard/api";
 import { useApi } from "@/lib/dashboard/useApi";
 import { formatCOP, nombreConcepto } from "@/lib/natillera/format";
+import { PLAN_2027_VISIBLE } from "@/modulos2027/catalogo";
+import { BienvenidaSocio2027 } from "@/modulos2027/BienvenidaSocio2027";
 
 interface Props {
   socioId: number;
@@ -47,6 +49,7 @@ export function MiInicioPage({ socioId, nombre, onIr }: Props) {
 
   return (
     <div className="space-y-5">
+      {PLAN_2027_VISIBLE && <BienvenidaSocio2027 socioId={socioId} nombre={nombre} />}
       <div>
         <h1 className="text-2xl font-semibold text-[var(--color-text)]">Hola, {primerNombre}</h1>
         <p className="text-sm text-[var(--color-muted)] mt-1">Así vas en la natillera.</p>
