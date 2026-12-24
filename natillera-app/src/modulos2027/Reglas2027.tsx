@@ -25,7 +25,10 @@ export function Reglas2027({
     ],
     ["Rifa polla", `${formatCOP(reglas.rifa_mensual)} al mes`],
     ["Vencimiento", `Día ${reglas.dia_vencimiento} de cada mes`],
-    ["Multa por atraso", `${formatCOP(reglas.multa_por_dia)} por día`],
+    [
+      "Multa por atraso",
+      `${formatCOP(reglas.multa_por_dia)} por día, sobre ahorro e intereses (la rifa no)`,
+    ],
     [
       "Retiro",
       `${reglas.cuotas_vencidas_retiro} cuotas de ahorro vencidas seguidas`,

@@ -97,7 +97,7 @@ export const MODULOS_2027: Modulo2027[] = [
     grupo: "Operación",
     estado: "diseno",
     descripcion:
-      "Mora automática de $1.000 por día de atraso desde el día 5, con exoneración justificada. Las multas pagadas son utilidad de los socios: se reparten según el ahorro.",
+      "Mora automática de $1.000 por día de atraso desde el día 5, solo sobre el ahorro y los intereses de préstamo (la rifa no causa mora), con exoneración justificada. Las multas pagadas son utilidad de los socios: se reparten según el ahorro.",
     corrige: "Multas pendientes digitadas y reglas cambiando en la marcha.",
     fase: 2,
   },

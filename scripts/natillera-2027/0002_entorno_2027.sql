@@ -255,7 +255,8 @@ SELECT i.id AS inscripcion_id, i.socio_id, s.nombre, i.cuota_fija, i.mes_ingreso
        COALESCE(sum(cu.valor - cu.pagado) FILTER (WHERE cu.tipo = 'ahorro' AND cu.vencida), 0) AS ahorro_vencido,
        COALESCE(sum(cu.valor - cu.pagado) FILTER (WHERE cu.tipo = 'rifa' AND cu.vencida), 0)   AS rifa_vencida,
        COALESCE(sum(cu.pagado) FILTER (WHERE cu.tipo = 'rifa'), 0) AS rifa_pagada,
-       COALESCE(sum(cu.dias_mora) FILTER (WHERE cu.vence < current_date), 0) * (SELECT multa_por_dia FROM r) AS mora_causada,
+       -- Mora solo sobre el ahorro (la rifa no causa mora). La de intereses de préstamo llega con préstamos.
+       COALESCE(sum(cu.dias_mora) FILTER (WHERE cu.tipo = 'ahorro' AND cu.vence < current_date), 0) * (SELECT multa_por_dia FROM r) AS mora_causada,
        COALESCE((SELECT seguidas FROM racha WHERE racha.inscripcion_id = i.id), 0) AS cuotas_vencidas_seguidas,
        COALESCE((SELECT seguidas FROM racha WHERE racha.inscripcion_id = i.id), 0) >= (SELECT cuotas_vencidas_retiro FROM r) AS alerta_retiro
   FROM natillera2027.inscripciones i

@@ -43,7 +43,7 @@
 - **Préstamos**: solicitud → aprobación → desembolso → cuotas → abonos. Tope: lo que el socio debe en préstamos no puede superar 4 veces su ahorro pagado a la fecha. Cada socio presta de su propio ahorro (hasta lo que tenga ahorrado y no esté prestado) a quien consiga, socio o referido; varios se pueden unir para un préstamo más grande. Los intereses y los abonos a capital son solo de quien prestó, según lo que puso cada uno; no se reparten entre todos (es justo: cada socio aumenta su propia utilidad). Intereses causados cada mes sobre el saldo y abono siempre a un préstamo explícito.
 - **Referidos**: préstamos a terceros con socio responsable y tasa de referido.
 - **Actividades y rifa polla**: evento, boletas por socio, premios y utilidad por boleta; boletas sin pagar quedan como deuda.
-- **Multas**: mora automática de $1.000 por día de atraso desde el día 5, con exoneración justificada. Las multas pagadas son utilidad de los socios y se reparten según el ahorro.
+- **Multas**: mora automática de $1.000 por día de atraso desde el día 5, solo sobre el ahorro y los intereses de préstamo (la rifa no causa mora), con exoneración justificada. Las multas pagadas son utilidad de los socios y se reparten según el ahorro.
 
 ### Cierre
 - **Cierre mensual**: checklist y bloqueo del mes.

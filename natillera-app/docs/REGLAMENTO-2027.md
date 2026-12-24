@@ -32,7 +32,7 @@
 
 ## 5. Mora y multas
 
-17. Si la cuota de ahorro, la rifa o los intereses del préstamo no están pagados el día 5, se cobran **$1.000 por cada día de atraso**. *Ejemplo: paga el día 15 = $10.000.*
+17. Si la cuota de ahorro o los intereses del préstamo no están pagados el día 5, se cobran **$1.000 por cada día de atraso**. *Ejemplo: paga el día 15 = $10.000.* La rifa no genera mora.
 18. La multa la calcula la app sola. Solo se perdona con un motivo aprobado y escrito.
 19. Las multas pagadas son **utilidad de los socios**: se reparten según el ahorro.
 

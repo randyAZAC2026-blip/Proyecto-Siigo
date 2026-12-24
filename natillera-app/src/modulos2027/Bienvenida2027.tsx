@@ -139,10 +139,11 @@ export function Bienvenida2027({
             icono={<CalendarDays className="size-4" aria-hidden />}
             titulo={`Paga antes del ${reglas.dia_vencimiento}`}
           >
-            Cada cuota vence el día {reglas.dia_vencimiento} del mes. Después se
-            cobra {formatCOP(reglas.multa_por_dia)} por día de atraso, y con{" "}
-            {reglas.cuotas_vencidas_retiro} cuotas vencidas seguidas se pierde
-            el cupo.
+            Cada cuota vence el día {reglas.dia_vencimiento} del mes. Si el
+            ahorro o los intereses de un préstamo se atrasan, se cobra{" "}
+            {formatCOP(reglas.multa_por_dia)} por día (la rifa no tiene mora), y
+            con {reglas.cuotas_vencidas_retiro} cuotas vencidas seguidas se
+            pierde el cupo.
           </Regla>
           <Regla
             icono={<ShieldCheck className="size-4" aria-hidden />}
