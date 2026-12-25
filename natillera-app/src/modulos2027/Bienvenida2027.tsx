@@ -157,9 +157,8 @@ export function Bienvenida2027({
             icono={<PartyPopper className="size-4" aria-hidden />}
             titulo="Tus utilidades"
           >
-            Si prestas tu dinero, los intereses son tuyos (o en proporción a lo
-            que pongas si prestan entre varios). Las multas se reparten entre
-            los socios.
+            Los intereses de los préstamos, la rifa y las multas son de todos:
+            se reparten según lo que cada uno lleva ahorrado.
           </Regla>
         </div>
       </div>

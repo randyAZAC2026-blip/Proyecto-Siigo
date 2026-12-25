@@ -37,10 +37,7 @@ export function Reglas2027({
       "Préstamos",
       `${pct(reglas.tasa_prestamo_socios)} socios · ${pct(reglas.tasa_prestamo_referidos)} referidos · tope ${reglas.tope_prestamo_veces_ahorro}× el ahorro`,
     ],
-    [
-      "Intereses",
-      "Para el socio (o socios) que prestan, según lo que puso cada uno",
-    ],
+    ["Intereses", "Utilidad de los socios, según su ahorro"],
     ["Multas", "Utilidad de los socios, según su ahorro"],
     ["Administración", formatCOP(reglas.cuota_administracion)],
     [

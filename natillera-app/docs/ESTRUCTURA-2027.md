@@ -24,7 +24,7 @@
 0. **Nada en efectivo.** Todo se maneja por la cuenta bancaria de la natillera, por trazabilidad: ahorros, rifas, boletas, préstamos, abonos, premios y pagos de liquidación entran y salen solo por transferencia o consignación. Cada peso queda en el extracto.
 
 1. **Un ciclo = un año.** Todo lleva `ciclo_id`. Al cerrar el ciclo la liquidación queda congelada (foto inmutable) y 2028 empieza limpio con los saldos que pasen.
-2. **Reglas del ciclo, no reglas en el código.** Ahorro fijo mensual (cada socio elige su cuota al entrar, mínimo $50.000 en múltiplos de $50.000, y no la cambia en el año), rifa polla de $10.000, tasa socios (5 %), tasa referidos (10 %), administración ($100.000), multas como utilidad de los socios (se reparten según el ahorro), reparto de utilidades (rifa y multas por ahorro mes a mes; intereses para los socios que prestan, según su porcentaje), fecha de corte y mora: en `reglas_ciclo`, editables solo antes de abrir el ciclo.
+2. **Reglas del ciclo, no reglas en el código.** Ahorro fijo mensual (cada socio elige su cuota al entrar, mínimo $50.000 en múltiplos de $50.000, y no la cambia en el año), rifa polla de $10.000, tasa socios (5 %), tasa referidos (10 %), administración ($100.000), multas como utilidad de los socios (se reparten según el ahorro), reparto de utilidades (rifa, multas e intereses de préstamos por ahorro mes a mes), fecha de corte y mora: en `reglas_ciclo`, editables solo antes de abrir el ciclo.
 3. **Libro único de movimientos.** Cada peso entra o sale de una cuenta: banco, préstamos por cobrar, ahorro del socio, utilidades y fondo de fin de año. El cuadre de caja sale solo y siempre cuadra contra el extracto.
 4. **Nada nace sin soporte.** Desembolso, pago y premio llevan su movimiento del extracto bancario; la IA sugiere, la persona confirma (nunca se concilia sola).
 5. **Causación automática.** Intereses mensuales, mora y deudas de boletas se generan solas y quedan como cuentas por cobrar del socio.
@@ -40,7 +40,7 @@
 ### Operación
 - **Banco y conciliación**: importar extracto con huella única, reglas por cuenta de origen, sugerencia IA de socio y concepto, conciliación manual.
 - **Aportes**: el socio entra debiendo su ahorro del año (compromiso = cuota fija × meses); se generan sus cuotas mensuales y cada pago abona a la más antigua; la cuota vencida es deuda con mora; con 3 cuotas vencidas seguidas el socio queda retirado (se liquida sin utilidades). Rifa polla de $10.000. Comprobantes del socio pendientes de validar.
-- **Préstamos**: solicitud → aprobación → desembolso → cuotas → abonos. Tope: lo que el socio debe en préstamos no puede superar 4 veces su ahorro pagado a la fecha. Cada socio presta de su propio ahorro (hasta lo que tenga ahorrado y no esté prestado) a quien consiga, socio o referido; varios se pueden unir para un préstamo más grande. Los intereses y los abonos a capital son solo de quien prestó, según lo que puso cada uno; no se reparten entre todos (es justo: cada socio aumenta su propia utilidad). Intereses causados cada mes sobre el saldo y abono siempre a un préstamo explícito.
+- **Préstamos**: solicitud → aprobación → desembolso → cuotas → abonos. Tope: lo que el socio debe en préstamos no puede superar 4 veces su ahorro pagado a la fecha. Los préstamos salen del fondo común (el ahorro de todos en el banco que no esté prestado). Los intereses son de todos los socios y se reparten según el ahorro, mes a mes; los abonos a capital vuelven al fondo. Si un préstamo no se paga, se descuenta al socio que lo pidió (o al responsable del referido). Intereses causados cada mes sobre el saldo y abono siempre a un préstamo explícito.
 - **Referidos**: préstamos a terceros con socio responsable y tasa de referido.
 - **Actividades y rifa polla**: evento, boletas por socio, premios y utilidad por boleta; boletas sin pagar quedan como deuda.
 - **Multas**: mora automática de $1.000 por día de atraso desde el día 5, solo sobre el ahorro y los intereses de préstamo (la rifa no causa mora), con exoneración justificada. Las multas pagadas son utilidad de los socios y se reparten según el ahorro.
@@ -70,7 +70,7 @@ Socios y aportes, estado de cuenta, liquidación, liquidación de préstamos, cu
 - `compromisos_ahorro` + `cuotas_ahorro` (el ahorro del año como obligación, cuota por cuota)
 - `cuentas` (banco, utilidades, fondo de fin de año, por cobrar) — sin efectivo
 - `asientos` + `asiento_lineas` (libro único, débitos = créditos)
-- `prestamos`, `prestamo_prestamistas` (quién pone cuánto), `cuotas_prestamo`, `causaciones_interes`, `abonos` (con `prestamo_id` obligatorio)
+- `prestamos` (con `socio_responsable` para referidos), `cuotas_prestamo`, `causaciones_interes`, `abonos` (con `prestamo_id` obligatorio)
 - `eventos` (actividades y rifa polla), `boletas`, `premios`
 - `multas` (automáticas, con exoneración)
 - `movimientos_banco` (+ `huella` única), `conciliaciones`

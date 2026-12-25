@@ -58,7 +58,7 @@ CREATE TABLE IF NOT EXISTS natillera2027.reglas_ciclo (
   tasa_prestamo_referidos    numeric NOT NULL,
   tope_prestamo_veces_ahorro numeric NOT NULL,
   cuota_administracion       bigint  NOT NULL,
-  intereses_para             text    NOT NULL CHECK (intereses_para IN ('prestamistas')),
+  intereses_para             text    NOT NULL CHECK (intereses_para IN ('socios')),
   multas_para                text    NOT NULL CHECK (multas_para IN ('socios')),
   solo_banco                 boolean NOT NULL DEFAULT true,
   actualizado_en             timestamptz NOT NULL DEFAULT now()
@@ -321,7 +321,7 @@ INSERT INTO natillera2027.reglas_ciclo
   (ciclo_id, cuota_ahorro_minima, cuota_ahorro_multiplo, rifa_mensual, dia_vencimiento, multa_por_dia,
    cuotas_vencidas_retiro, tasa_prestamo_socios, tasa_prestamo_referidos, tope_prestamo_veces_ahorro,
    cuota_administracion, intereses_para, multas_para)
-SELECT id, 50000, 50000, 10000, 5, 1000, 3, 0.05, 0.10, 4, 100000, 'prestamistas', 'socios'
+SELECT id, 50000, 50000, 10000, 5, 1000, 3, 0.05, 0.10, 4, 100000, 'socios', 'socios'
   FROM natillera2027.ciclos WHERE anio = 2027
 ON CONFLICT (ciclo_id) DO NOTHING;
 

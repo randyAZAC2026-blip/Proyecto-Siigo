@@ -44,11 +44,11 @@
 23. **Interés: 5 % mensual para socios y 10 % mensual para referidos**, sobre el saldo. Se cobra cada mes y vence el día 5 junto con el ahorro.
 24. El mes en que se entrega el préstamo se cobra completo *(por confirmar)*.
 25. Cada abono va a un **préstamo específico**: primero cubre los intereses del mes y después el capital. Se puede abonar a capital en cualquier momento.
-26. **Cada socio presta de su propio ahorro:** si tienes a quién prestarle (otro socio o un referido), puedes prestarle de lo que llevas ahorrado. Varios socios se pueden **unir para hacer un préstamo más grande**, y queda registrado cuánto pone cada uno.
-27. **Los intereses son solo de quien presta:** no se reparten entre todos los socios. Así es justo: quien mueve su ahorro prestando gana por eso, y cada socio se encarga de aumentar su propia utilidad. Si varios prestan juntos, se reparten **en proporción a lo que puso cada uno**. *Ejemplo: préstamo de $2.000.000; Ana pone $1.500.000 (75 %) y Luis $500.000 (25 %). Si se pagan $100.000 de intereses, $75.000 son de Ana y $25.000 de Luis.*
-28. Los abonos a capital también vuelven a cada prestamista en la misma proporción, y ese ahorro queda libre para volver a prestarse.
-29. Un socio solo puede prestar **hasta lo que tenga ahorrado** y no esté ya prestado. El préstamo se registra en la app y se entrega por transferencia desde la cuenta de la natillera.
-30. Quien presta se encarga de que le paguen: si el préstamo no se paga, la pérdida es suya (o de quienes prestaron, en proporción) *(por confirmar)*.
+26. **Los préstamos salen del fondo común** de la natillera: el ahorro de todos que está en el banco y no está prestado. Se presta mientras haya dinero disponible.
+27. **Los intereses son de todos los socios:** se reparten **según el ahorro, mes a mes**, igual que la rifa y las multas. *Ejemplo: si en marzo entran $1.000.000 de intereses y el ahorro de Ana es el 2 % del ahorro de todos en ese mes, a Ana le tocan $20.000.*
+28. Los abonos a capital vuelven al fondo común y quedan disponibles para prestarse otra vez.
+29. Si piden más de lo que hay disponible, se atiende en el orden en que se hicieron las solicitudes *(por confirmar)*.
+30. Si un préstamo no se paga, se descuenta en la liquidación del socio que lo pidió (o del socio responsable, si es de un referido). Si aun así no alcanza, la pérdida la asumen todos los socios **según su ahorro** *(por confirmar)*.
 31. Todo préstamo debe quedar **pagado al 30 de noviembre**; lo que se deba se descuenta en la liquidación. No se entregan préstamos nuevos después del 30 de septiembre *(por confirmar)*.
 32. Si el referido no paga, la deuda se le **descuenta al socio responsable** en su liquidación. Si un socio queda retirado, su préstamo se cruza con su ahorro y debe pagar la diferencia.
 
@@ -67,14 +67,14 @@
 ## 9. Utilidades
 
 39. La **rifa polla y las multas** son de todos: se reparten **según el ahorro, mes a mes**, entre los socios que estaban en ese mes.
-40. Los **intereses de préstamos** no se reparten entre todos: son de los socios que prestaron la plata, según lo que puso cada uno (ver reglas de préstamos).
+40. Los **intereses de préstamos** también son de todos: se reparten **según el ahorro, mes a mes**, entre los socios que estaban en ese mes (ver regla 27).
 41. Las **actividades** se reparten por boleta vendida (vendido menos premios).
 42. Lo que todavía no se ha pagado (intereses, multas o boletas pendientes) no cuenta hasta que entre.
 43. Si un socio no tiene derecho a un rubro, esa parte se reparte entre los demás socios.
 
 ## 10. Liquidación
 
-44. **Neto a recibir** = ahorro + intereses de los préstamos que él financió + utilidades (rifa, multas y actividades) − préstamos y deudas − administración − gastos del banco.
+44. **Neto a recibir** = ahorro + utilidades (rifa, multas, intereses y actividades) − préstamos y deudas − administración − gastos del banco.
 45. Cada socio recibe su **recibo de liquidación** y lo **acepta en la app** antes del pago.
 46. El pago se hace **por transferencia** y queda marcado como pagado.
 47. Si el neto da negativo, el socio paga la diferencia antes del **15 de diciembre** *(por confirmar)*.

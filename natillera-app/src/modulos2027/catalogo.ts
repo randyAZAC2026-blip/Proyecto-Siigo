@@ -64,7 +64,7 @@ export const MODULOS_2027: Modulo2027[] = [
     grupo: "Operación",
     estado: "en_construccion",
     descripcion:
-      "Solicitud → aprobación → desembolso → cuotas → abonos. Tope: lo que debe en préstamos no supera 4 veces su ahorro pagado. Intereses causados cada mes sobre el saldo; cada abono va a un préstamo explícito. Cada socio presta de su propio ahorro a quien consiga (socio o referido), solo o unido con otros; los intereses son solo de quien presta, según lo que puso cada uno, y no se reparten entre todos.",
+      "Solicitud → aprobación → desembolso → cuotas → abonos. Tope: lo que debe en préstamos no supera 4 veces su ahorro pagado. Intereses causados cada mes sobre el saldo; cada abono va a un préstamo explícito. Se presta del fondo común; los intereses son de todos los socios y se reparten según el ahorro, mes a mes.",
     corrige:
       "Préstamos fantasma de $0, abonos al préstamo equivocado y abonos con fecha anterior al desembolso.",
     reemplaza: "Préstamos",
@@ -169,7 +169,7 @@ export const MODULOS_2027: Modulo2027[] = [
     grupo: "Configuración",
     estado: "en_construccion",
     descripcion:
-      "Ahorro fijo mensual por socio (mínimo $50.000, en múltiplos de $50.000), rifa polla de $10.000, tasas (5 % socios, 10 % referidos), administración ($100.000 por socio, para el fondo de fin de año), multas y utilidades sin derecho como utilidad de los socios, intereses para los socios que prestan (según su porcentaje), reparto de utilidades, corte el día 5 y mora.",
+      "Ahorro fijo mensual por socio (mínimo $50.000, en múltiplos de $50.000), rifa polla de $10.000, tasas (5 % socios, 10 % referidos), administración ($100.000 por socio, para el fondo de fin de año), multas y utilidades sin derecho como utilidad de los socios, intereses de préstamos para todos los socios (según el ahorro), reparto de utilidades, corte el día 5 y mora.",
     corrige: "Reglas metidas dentro de la vista de liquidación.",
     fase: 1,
   },
